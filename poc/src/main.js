@@ -81,6 +81,8 @@ const sshForm = {
   key: $("ssh-key"),
   passphrase: $("ssh-passphrase"),
   timeout: $("ssh-timeout"),
+  agent: $("ssh-agent"),
+  remember: $("ssh-remember"),
 };
 
 function updateStatusBar() {
@@ -259,12 +261,19 @@ async function askHostKeyTrust(err, host, port) {
   return null;
 }
 
-async function connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs }) {
+async function connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs, useAgent, remember }) {
   const title = username ? `${username}@${host}` : host;
   const tab = createTab(title);
   tab.term.writeln(`\x1b[36mConnecting to ${title}:${port}...\x1b[0m`);
 
-  const args = { host, port, username, connect_timeout_secs: timeoutSecs || 10 };
+  const args = {
+    host,
+    port,
+    username,
+    connect_timeout_secs: timeoutSecs || 10,
+    use_agent: !!useAgent,
+    remember_secret: !!remember,
+  };
   if (password) args.password = password;
   if (passphrase) args.passphrase = passphrase;
   if (keyPath) {
@@ -398,6 +407,17 @@ function closeSshDialog() {
 
 $("btn-new-ssh").addEventListener("click", () => openSshDialog(null));
 $("btn-ssh-cancel").addEventListener("click", closeSshDialog);
+$("btn-ssh-forget").addEventListener("click", async () => {
+  const host = sshForm.host.value.trim();
+  const port = parseInt(sshForm.port.value, 10) || 22;
+  const username = sshForm.username.value.trim();
+  try {
+    await invoke("secret_forget", { username, host, port });
+    setStatus(`Forgot the saved password for ${username}@${host}:${port}`);
+  } catch (err) {
+    setStatus(`Could not forget the saved password: ${err}`);
+  }
+});
 $("btn-ssh-connect").addEventListener("click", () => {
   const host = sshForm.host.value.trim();
   const port = parseInt(sshForm.port.value, 10) || 22;
@@ -406,12 +426,14 @@ $("btn-ssh-connect").addEventListener("click", () => {
   const keyPath = sshForm.key.value.trim() || null;
   const passphrase = sshForm.passphrase.value || null;
   const timeoutSecs = parseInt(sshForm.timeout.value, 10) || 10;
+  const useAgent = sshForm.agent.checked;
+  const remember = sshForm.remember.checked;
   if (!host) {
     setStatus("Host is required");
     return;
   }
   closeSshDialog();
-  connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs });
+  connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs, useAgent, remember });
 });
 
 /* ------------------------------------------------------------------ */

@@ -22,8 +22,11 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p pxterm-import -p pxterm-ssh
-      - run: cargo clippy -p pxterm-import -p pxterm-ssh --all-targets -- -D warnings
+      - run: cargo test -p pxterm-import -p pxterm-ssh -p pxterm-secrets
+        env:
+          # Windows Credential Manager needs no unlock prompt; the other stores do.
+          PXTERM_TEST_KEYCHAIN: ${{ matrix.os == 'windows-latest' && '1' || '0' }}
+      - run: cargo clippy -p pxterm-import -p pxterm-ssh -p pxterm-secrets --all-targets -- -D warnings
 
   live-ssh:
     name: live ssh (test-sshd)
@@ -33,9 +36,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: bash tools/test-sshd/up.sh
+      - name: ssh-agent with the test key
+        run: |
+          eval "$(ssh-agent -s)"
+          ssh-add tools/test-sshd/keys/id_ed25519
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
       - run: cargo test -p pxterm-ssh --test live_sshd
         env:
           PXTERM_TEST_SSHD: 127.0.0.1:2222
+          PXTERM_TEST_AGENT: "1"
 
   poc:
     name: poc (windows)

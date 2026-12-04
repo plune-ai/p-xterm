@@ -77,9 +77,12 @@
           <label>Private key path (optional) <input type="text" id="ssh-key" /></label>
           <label>Key passphrase (optional) <input type="password" id="ssh-passphrase" /></label>
           <label>Connect timeout, s <input type="number" id="ssh-timeout" value="10" min="1" max="120" /></label>
+          <label class="check"><input type="checkbox" id="ssh-agent" /> Use SSH agent (ssh-agent, Pageant)</label>
+          <label class="check"><input type="checkbox" id="ssh-remember" /> Remember password in the system keychain</label>
           <div class="dialog-buttons">
             <button id="btn-ssh-connect">Connect</button>
             <button id="btn-ssh-cancel">Cancel</button>
+            <button id="btn-ssh-forget" title="Remove the password and passphrase saved for this user, host and port">Forget saved password</button>
           </div>
         </div>
       </div>

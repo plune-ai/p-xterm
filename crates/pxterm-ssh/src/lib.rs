@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use russh::client::{self, Handle};
+use russh::keys::agent::AgentIdentity;
+use russh::keys::agent::client::AgentClient;
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh::{Channel, ChannelId};
 use tokio::sync::mpsc;
@@ -18,6 +20,8 @@ pub use russh;
 pub enum Auth {
     Password(String),
     Key { pem: String, passphrase: Option<String> },
+    /// Keys held by a running SSH agent (ssh-agent, Windows OpenSSH agent, Pageant).
+    Agent,
 }
 
 pub struct ConnectConfig {
@@ -60,6 +64,8 @@ pub enum ConnectError {
     HostKeyChanged { algorithm: String, fingerprint: String },
     #[error("authentication failed: the server rejected the credentials")]
     AuthRejected,
+    #[error("SSH agent: {0}")]
+    Agent(String),
     #[error("invalid private key: {0}")]
     InvalidKey(String),
     #[error("cannot update known_hosts: {0}")]
@@ -228,6 +234,7 @@ async fn connect_inner(cfg: ConnectConfig) -> Result<(Session, mpsc::UnboundedRe
                 .await?
                 .success()
         }
+        Auth::Agent => agent_auth(&mut handle, &cfg.username).await?,
     };
     if !ok {
         return Err(ConnectError::AuthRejected);
@@ -240,4 +247,69 @@ async fn connect_inner(cfg: ConnectConfig) -> Result<(Session, mpsc::UnboundedRe
         .await?;
     channel.request_shell(true).await?;
     Ok((Session { handle, channel }, rx))
+}
+
+/// Try every key the SSH agent holds. Unix: `SSH_AUTH_SOCK`. Windows: the
+/// OpenSSH agent service, then PuTTY's Pageant.
+#[cfg(unix)]
+async fn agent_auth(handle: &mut Handle<Handler>, user: &str) -> Result<bool, ConnectError> {
+    let agent = AgentClient::connect_env()
+        .await
+        .map_err(|e| ConnectError::Agent(format!("no SSH agent is running (SSH_AUTH_SOCK): {e}")))?;
+    try_agent_keys(handle, user, agent)
+        .await?
+        .ok_or_else(|| ConnectError::Agent("the SSH agent at SSH_AUTH_SOCK did not answer".into()))
+}
+
+#[cfg(windows)]
+async fn agent_auth(handle: &mut Handle<Handler>, user: &str) -> Result<bool, ConnectError> {
+    let mut answered = false;
+    if let Ok(agent) = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await {
+        match try_agent_keys(handle, user, agent).await? {
+            Some(true) => return Ok(true),
+            Some(false) => answered = true,
+            None => {}
+        }
+    }
+    // Opening Pageant succeeds even when it is not running; only a reply proves it is there.
+    if let Ok(agent) = AgentClient::connect_pageant().await {
+        match try_agent_keys(handle, user, agent).await? {
+            Some(true) => return Ok(true),
+            Some(false) => answered = true,
+            None => {}
+        }
+    }
+    if !answered {
+        return Err(ConnectError::Agent(
+            "no SSH agent is running (Windows OpenSSH agent service or Pageant)".into(),
+        ));
+    }
+    Ok(false)
+}
+
+/// `None` when the agent does not answer the identities request.
+async fn try_agent_keys<S>(
+    handle: &mut Handle<Handler>,
+    user: &str,
+    mut agent: AgentClient<S>,
+) -> Result<Option<bool>, ConnectError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let Ok(ids) = agent.request_identities().await else {
+        return Ok(None);
+    };
+    let hash = handle.best_supported_rsa_hash().await?.flatten();
+    for id in ids {
+        // ponytail: agent-held certificates are skipped; plain keys cover the usual setup.
+        let AgentIdentity::PublicKey { key, .. } = id else { continue };
+        let res = handle
+            .authenticate_publickey_with(user, key, hash, &mut agent)
+            .await
+            .map_err(|e| ConnectError::Agent(e.to_string()))?;
+        if res.success() {
+            return Ok(Some(true));
+        }
+    }
+    Ok(Some(false))
 }

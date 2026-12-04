@@ -119,7 +119,7 @@ try {
     });
   debugText = activeText;
 
-  async function openSsh({ password }) {
+  async function openSsh({ password, remember = false, agent = false }) {
     // The first click can land before main.js wires its handlers: retry until the dialog opens.
     await waitFor(async () => {
       await page.click("#btn-new-ssh");
@@ -129,7 +129,14 @@ try {
     await page.fill("#ssh-port", String(PORT));
     await page.fill("#ssh-username", "tester");
     await page.fill("#ssh-password", password);
+    await page.setChecked("#ssh-remember", remember);
+    await page.setChecked("#ssh-agent", agent);
     await page.click("#btn-ssh-connect");
+  }
+  async function forgetSaved() {
+    await page.evaluate(() =>
+      window.__TAURI_INTERNALS__.invoke("secret_forget", { username: "tester", host: "127.0.0.1", port: 2222 }),
+    );
   }
   async function type(text) {
     await page.evaluate(() => {
@@ -220,6 +227,29 @@ try {
     if (!(await activeText()).includes("before-9")) throw new Error("the scrollback was lost");
     await type("echo after-$((4*4))\r");
     await waitFor(async () => (await activeText()).includes("after-16"), "output after the reconnect");
+    await closeAllTabs();
+  });
+
+  await scenario("remembered password connects without typing it", async () => {
+    await forgetSaved();
+    await openSsh({ password: "tester-pass", remember: true });
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt with the typed password");
+    await closeAllTabs();
+    await openSsh({ password: "" });
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt with the saved password");
+    await closeAllTabs();
+  });
+
+  await scenario("remembered password connects without typing it", "forget removes it", async () => {
+    await forgetSaved();
+    await openSsh({ password: "" });
+    await waitFor(async () => /enter a password/.test(await activeText()), "the request for a password");
+    await closeAllTabs();
+  });
+
+  await scenario("SSH agent login", "no agent running gives a readable error", async () => {
+    await openSsh({ password: "", agent: true });
+    await waitFor(async () => /SSH agent: no SSH agent is running/.test(await activeText()), "the agent error", 25000);
     await closeAllTabs();
   });
 
