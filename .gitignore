@@ -3,3 +3,16 @@
 !.env.example
 .DS_Store
 Thumbs.db
+
+# Research workspace: MobaXterm binaries, reverse-engineering dumps, cloned repos.
+# Never published.
+p-xterm/
+
+# Local assistant/editor state
+.claude/
+
+# Build artifacts
+node_modules/
+target/
+dist/
+*.log

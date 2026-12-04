@@ -1,0 +1,539 @@
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { readTextFile } from "@tauri-apps/plugin-fs";
+
+/* ------------------------------------------------------------------ */
+/* Base64 helpers (chunk-safe Uint8Array <-> base64)                   */
+/* ------------------------------------------------------------------ */
+
+const B64_CHUNK = 8192;
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += B64_CHUNK) {
+    const end = Math.min(i + B64_CHUNK, len);
+    for (let j = i; j < end; j++) bytes[j] = bin.charCodeAt(j);
+  }
+  return bytes;
+}
+
+function bytesToB64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += B64_CHUNK) {
+    const chunk = bytes.subarray(i, i + B64_CHUNK);
+    bin += String.fromCharCode.apply(null, chunk);
+  }
+  return btoa(bin);
+}
+
+function strToB64(str) {
+  return bytesToB64(new TextEncoder().encode(str));
+}
+
+/* ------------------------------------------------------------------ */
+/* DOM refs                                                            */
+/* ------------------------------------------------------------------ */
+
+const $ = (id) => document.getElementById(id);
+
+const tabBar = $("tab-bar");
+const terminalArea = $("terminal-area");
+const terminalPlaceholder = $("terminal-placeholder");
+const sessionTree = $("session-tree");
+const statusSessions = $("status-sessions");
+const statusBroadcast = $("status-broadcast");
+const statusMessage = $("status-message");
+const broadcastCheckbox = $("broadcast-checkbox");
+const sshDialog = $("ssh-dialog");
+const sftpPathInput = $("sftp-path");
+const sftpTbody = $("sftp-tbody");
+const sftpSessionLabel = $("sftp-session-label");
+
+let statusTimer = null;
+function setStatus(msg, sticky = false) {
+  statusMessage.textContent = msg;
+  if (statusTimer) clearTimeout(statusTimer);
+  if (!sticky) {
+    statusTimer = setTimeout(() => {
+      statusMessage.textContent = "";
+    }, 8000);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Tab / session manager                                               */
+/* ------------------------------------------------------------------ */
+
+let tabs = [];
+let activeTab = null;
+let tabSeq = 0;
+
+const sshForm = {
+  host: $("ssh-host"),
+  port: $("ssh-port"),
+  username: $("ssh-username"),
+  password: $("ssh-password"),
+  key: $("ssh-key"),
+  passphrase: $("ssh-passphrase"),
+};
+
+function updateStatusBar() {
+  const active = tabs.filter((t) => t.connected).length;
+  statusSessions.textContent =
+    active === 1 ? "1 active session" : `${active} active sessions`;
+  statusBroadcast.classList.toggle("hidden", !broadcastCheckbox.checked);
+}
+
+broadcastCheckbox.addEventListener("change", updateStatusBar);
+
+function createTab(title) {
+  const id = `tab-${++tabSeq}`;
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: 13,
+    fontFamily: "'Cascadia Mono', Consolas, 'Courier New', monospace",
+    theme: {
+      background: "#1e1e1e",
+      foreground: "#d4d4d4",
+    },
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+
+  const container = document.createElement("div");
+  container.className = "term-container";
+  terminalArea.appendChild(container);
+  term.open(container);
+
+  const tabEl = document.createElement("div");
+  tabEl.className = "tab";
+  const label = document.createElement("span");
+  label.className = "tab-label";
+  label.textContent = title;
+  const closeBtn = document.createElement("span");
+  closeBtn.className = "tab-close";
+  closeBtn.textContent = "\u00d7";
+  closeBtn.title = "Close tab";
+  tabEl.appendChild(label);
+  tabEl.appendChild(closeBtn);
+  tabBar.appendChild(tabEl);
+
+  const tab = {
+    id,
+    title,
+    term,
+    fit,
+    container,
+    tabEl,
+    label,
+    sessionId: null,
+    connected: false,
+    unlisteners: [],
+  };
+  tabs.push(tab);
+
+  tabEl.addEventListener("click", () => activateTab(tab));
+  closeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeTab(tab);
+  });
+
+  // Keyboard input -> ssh_write (broadcast or single session).
+  term.onData((data) => {
+    const dataB64 = strToB64(data);
+    if (broadcastCheckbox.checked) {
+      for (const t of tabs) {
+        if (t.connected && t.sessionId) {
+          invoke("ssh_write", { session_id: t.sessionId, data_b64: dataB64 }).catch(
+            (err) => setStatus(`ssh_write failed: ${err}`)
+          );
+        }
+      }
+    } else if (tab.connected && tab.sessionId) {
+      invoke("ssh_write", { session_id: tab.sessionId, data_b64: dataB64 }).catch(
+        (err) => setStatus(`ssh_write failed: ${err}`)
+      );
+    }
+  });
+
+  // Resize -> ssh_resize.
+  term.onResize(({ cols, rows }) => {
+    if (tab.connected && tab.sessionId) {
+      invoke("ssh_resize", { session_id: tab.sessionId, cols, rows }).catch(() => {});
+    }
+  });
+
+  activateTab(tab);
+  return tab;
+}
+
+function activateTab(tab) {
+  activeTab = tab;
+  for (const t of tabs) {
+    t.tabEl.classList.toggle("active", t === tab);
+    t.container.classList.toggle("active", t === tab);
+  }
+  terminalPlaceholder.classList.add("hidden");
+  requestAnimationFrame(() => {
+    tab.fit.fit();
+    tab.term.focus();
+  });
+  sftpSessionLabel.textContent = tab.sessionId ? tab.title : "";
+  updateStatusBar();
+}
+
+async function disconnectTab(tab) {
+  if (tab.sessionId) {
+    try {
+      await invoke("ssh_disconnect", { session_id: tab.sessionId });
+    } catch (err) {
+      setStatus(`ssh_disconnect failed: ${err}`);
+    }
+  }
+}
+
+async function closeTab(tab) {
+  await disconnectTab(tab);
+  for (const u of tab.unlisteners) {
+    try {
+      u();
+    } catch (_) {}
+  }
+  tab.term.dispose();
+  tab.container.remove();
+  tab.tabEl.remove();
+  tabs = tabs.filter((t) => t !== tab);
+  if (activeTab === tab) {
+    activeTab = null;
+    if (tabs.length > 0) {
+      activateTab(tabs[tabs.length - 1]);
+    } else {
+      terminalPlaceholder.classList.remove("hidden");
+      sftpSessionLabel.textContent = "";
+    }
+  }
+  updateStatusBar();
+}
+
+/* ------------------------------------------------------------------ */
+/* SSH connect + event wiring                                          */
+/* ------------------------------------------------------------------ */
+
+async function connectSsh({ host, port, username, password, keyPath, passphrase }) {
+  const title = username ? `${username}@${host}` : host;
+  const tab = createTab(title);
+  tab.term.writeln(`\x1b[36mConnecting to ${title}:${port}...\x1b[0m`);
+
+  const args = { host, port, username };
+  if (password) args.password = password;
+  if (passphrase) args.passphrase = passphrase;
+  if (keyPath) {
+    try {
+      args.private_key_pem = await readTextFile(keyPath);
+    } catch (err) {
+      tab.term.writeln(`\x1b[31mCannot read key file "${keyPath}": ${err}\x1b[0m`);
+      setStatus(`Cannot read key file: ${err}`);
+      return tab;
+    }
+  }
+
+  let sessionId;
+  try {
+    sessionId = await invoke("ssh_connect", args);
+  } catch (err) {
+    tab.term.writeln(`\x1b[31mConnection failed: ${err}\x1b[0m`);
+    setStatus(`ssh_connect failed: ${err}`);
+    return tab;
+  }
+
+  tab.sessionId = sessionId;
+  tab.connected = true;
+
+  const u1 = await listen(`ssh-data:${sessionId}`, (event) => {
+    try {
+      tab.term.write(b64ToBytes(event.payload));
+    } catch (err) {
+      console.error("ssh-data decode failed", err);
+    }
+  });
+  const u2 = await listen(`ssh-exit:${sessionId}`, (event) => {
+    tab.connected = false;
+    tab.tabEl.classList.add("disconnected");
+    const code = event.payload && event.payload.code;
+    tab.term.writeln(
+      `\r\n\x1b[33m[disconnected]${code !== undefined && code !== null ? ` exit code ${code}` : ""}\x1b[0m`
+    );
+    updateStatusBar();
+  });
+  const u3 = await listen(`ssh-error:${sessionId}`, (event) => {
+    const message = (event.payload && event.payload.message) || "unknown error";
+    tab.term.writeln(`\r\n\x1b[31m[ssh error] ${message}\x1b[0m`);
+    setStatus(`SSH error (${tab.title}): ${message}`);
+  });
+  tab.unlisteners.push(u1, u2, u3);
+
+  // Send the initial PTY size.
+  tab.fit.fit();
+  invoke("ssh_resize", {
+    session_id: sessionId,
+    cols: tab.term.cols,
+    rows: tab.term.rows,
+  }).catch(() => {});
+
+  setStatus(`Connected: ${title}`);
+  updateStatusBar();
+  if (activeTab !== tab) activateTab(tab);
+  return tab;
+}
+
+/* ------------------------------------------------------------------ */
+/* New SSH dialog                                                      */
+/* ------------------------------------------------------------------ */
+
+function openSshDialog(prefill) {
+  sshForm.host.value = (prefill && prefill.host) || "";
+  sshForm.port.value = (prefill && prefill.port) || 22;
+  sshForm.username.value = (prefill && prefill.user) || "";
+  sshForm.password.value = "";
+  sshForm.key.value = (prefill && prefill.private_key) || "";
+  sshForm.passphrase.value = "";
+  sshDialog.classList.remove("hidden");
+  sshForm.host.focus();
+}
+
+function closeSshDialog() {
+  sshDialog.classList.add("hidden");
+}
+
+$("btn-new-ssh").addEventListener("click", () => openSshDialog(null));
+$("btn-ssh-cancel").addEventListener("click", closeSshDialog);
+$("btn-ssh-connect").addEventListener("click", () => {
+  const host = sshForm.host.value.trim();
+  const port = parseInt(sshForm.port.value, 10) || 22;
+  const username = sshForm.username.value.trim();
+  const password = sshForm.password.value || null;
+  const keyPath = sshForm.key.value.trim() || null;
+  const passphrase = sshForm.passphrase.value || null;
+  if (!host) {
+    setStatus("Host is required");
+    return;
+  }
+  closeSshDialog();
+  connectSsh({ host, port, username, password, keyPath, passphrase });
+});
+
+/* ------------------------------------------------------------------ */
+/* Import sessions (MobaXterm .ini / .mxtsessions)                     */
+/* ------------------------------------------------------------------ */
+
+$("btn-import").addEventListener("click", async () => {
+  const path = prompt(
+    "Path to MobaXterm sessions file (.ini / .mxtsessions):",
+    ""
+  );
+  if (!path) return;
+  const master = prompt("Master password (leave empty if none):", "");
+
+  let result;
+  try {
+    const args = { path };
+    if (master) args.master_password = master;
+    result = await invoke("import_sessions", args);
+  } catch (err) {
+    setStatus(`import_sessions failed: ${err}`);
+    return;
+  }
+  renderSessionTree(result);
+  const count = (result.sessions || []).length;
+  setStatus(`Imported ${count} sessions`);
+});
+
+function renderSessionTree(result) {
+  sessionTree.innerHTML = "";
+  const sessions = result.sessions || [];
+  if (sessions.length === 0) {
+    sessionTree.innerHTML = '<div class="tree-empty">No sessions found.</div>';
+    return;
+  }
+
+  // Group sessions by folder ("Servers\\Web" -> nested folders).
+  const root = { children: {}, sessions: [] };
+  for (const s of sessions) {
+    const parts = s.folder ? s.folder.split("\\").filter(Boolean) : [];
+    let node = root;
+    for (const p of parts) {
+      if (!node.children[p]) node.children[p] = { children: {}, sessions: [] };
+      node = node.children[p];
+    }
+    node.sessions.push(s);
+  }
+
+  buildFolder(sessionTree, root);
+}
+
+function buildFolder(containerEl, node) {
+  const folderNames = Object.keys(node.children).sort();
+  for (const name of folderNames) {
+    const folderEl = document.createElement("div");
+    folderEl.className = "tree-folder";
+    const nameEl = document.createElement("div");
+    nameEl.className = "tree-folder-name";
+    nameEl.textContent = name;
+    folderEl.appendChild(nameEl);
+    containerEl.appendChild(folderEl);
+    buildFolder(folderEl, node.children[name]);
+  }
+  const sorted = [...node.sessions].sort((a, b) => a.name.localeCompare(b.name));
+  for (const s of sorted) {
+    const el = document.createElement("div");
+    el.className = "tree-session";
+    el.title = `${s.name} (${s.type})`;
+    const typeLabel = document.createElement("span");
+    typeLabel.className = "stype";
+    typeLabel.textContent = `[${s.type || "?"}] `;
+    el.appendChild(typeLabel);
+    el.appendChild(document.createTextNode(s.name));
+    el.addEventListener("click", () => {
+      // Autofill SSH form; password stays empty (encrypted) — manual entry.
+      openSshDialog(s);
+    });
+    containerEl.appendChild(el);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* SFTP panel                                                          */
+/* ------------------------------------------------------------------ */
+
+let sftpSelectedName = null;
+
+function activeSessionId() {
+  return activeTab && activeTab.connected && activeTab.sessionId
+    ? activeTab.sessionId
+    : null;
+}
+
+function joinRemote(dir, name) {
+  if (!dir || dir === "/") return `/${name}`;
+  return dir.replace(/\/$/, "") + "/" + name;
+}
+
+$("btn-sftp-list").addEventListener("click", async () => {
+  const sessionId = activeSessionId();
+  if (!sessionId) {
+    setStatus("No active SSH session for SFTP");
+    return;
+  }
+  const path = sftpPathInput.value.trim() || "/";
+  try {
+    const entries = await invoke("sftp_list", { session_id: sessionId, path });
+    renderSftpListing(entries, path);
+    setStatus(`SFTP: listed ${path}`);
+  } catch (err) {
+    setStatus(`sftp_list failed: ${err}`);
+  }
+});
+
+function renderSftpListing(entries, currentPath) {
+  sftpTbody.innerHTML = "";
+  sftpSelectedName = null;
+  const sorted = [...entries].sort((a, b) => {
+    if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  for (const e of sorted) {
+    const tr = document.createElement("tr");
+    if (e.is_dir) tr.className = "dir";
+    const tdName = document.createElement("td");
+    tdName.textContent = e.name;
+    const tdType = document.createElement("td");
+    tdType.textContent = e.is_dir ? "dir" : "file";
+    const tdSize = document.createElement("td");
+    tdSize.textContent = e.is_dir ? "" : formatSize(e.size);
+    tr.appendChild(tdName);
+    tr.appendChild(tdType);
+    tr.appendChild(tdSize);
+    tr.addEventListener("click", () => {
+      for (const row of sftpTbody.querySelectorAll("tr")) {
+        row.classList.remove("selected");
+      }
+      tr.classList.add("selected");
+      sftpSelectedName = e.name;
+    });
+    tr.addEventListener("dblclick", () => {
+      if (e.is_dir) {
+        sftpPathInput.value = joinRemote(currentPath, e.name);
+        $("btn-sftp-list").click();
+      }
+    });
+    sftpTbody.appendChild(tr);
+  }
+}
+
+function formatSize(n) {
+  if (n === null || n === undefined) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+$("btn-sftp-download").addEventListener("click", async () => {
+  const sessionId = activeSessionId();
+  if (!sessionId) {
+    setStatus("No active SSH session for SFTP");
+    return;
+  }
+  if (!sftpSelectedName) {
+    setStatus("Select a file in the SFTP listing first");
+    return;
+  }
+  const remote = joinRemote(sftpPathInput.value.trim() || "/", sftpSelectedName);
+  const local = prompt("Local destination path:", `C:\\${sftpSelectedName}`);
+  if (!local) return;
+  try {
+    await invoke("sftp_download", { session_id: sessionId, remote, local });
+    setStatus(`Downloaded ${remote} -> ${local}`);
+  } catch (err) {
+    setStatus(`sftp_download failed: ${err}`);
+  }
+});
+
+$("btn-sftp-upload").addEventListener("click", async () => {
+  const sessionId = activeSessionId();
+  if (!sessionId) {
+    setStatus("No active SSH session for SFTP");
+    return;
+  }
+  const local = prompt("Local file path to upload:", "");
+  if (!local) return;
+  const baseName = local.split(/[\\/]/).pop();
+  const defaultRemote = joinRemote(sftpPathInput.value.trim() || "/", baseName);
+  const remote = prompt("Remote destination path:", defaultRemote);
+  if (!remote) return;
+  try {
+    await invoke("sftp_upload", { session_id: sessionId, local, remote });
+    setStatus(`Uploaded ${local} -> ${remote}`);
+  } catch (err) {
+    setStatus(`sftp_upload failed: ${err}`);
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* Global resize                                                       */
+/* ------------------------------------------------------------------ */
+
+window.addEventListener("resize", () => {
+  if (activeTab) {
+    try {
+      activeTab.fit.fit();
+    } catch (_) {}
+  }
+});
+
+updateStatusBar();
