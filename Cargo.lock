@@ -3651,6 +3651,7 @@ dependencies = [
  "pxterm-import",
  "pxterm-secrets",
  "pxterm-ssh",
+ "pxterm-store",
  "russh-sftp",
  "serde",
  "serde_json",
@@ -3674,6 +3675,15 @@ dependencies = [
  "russh",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "pxterm-store"
+version = "0.1.0"
+dependencies = [
+ "pxterm-import",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

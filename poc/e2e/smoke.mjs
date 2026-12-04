@@ -10,6 +10,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -17,7 +18,10 @@ const EXE = join(ROOT, "target/debug/pxterm-poc.exe");
 const CDP_PORT = 9333;
 const HOST = "127.0.0.1";
 const PORT = 2222;
-const KNOWN_HOSTS = join(process.env.APPDATA, "com.pxterm.poc", "known_hosts");
+// The app runs with its own config folder, so the user's sessions and known_hosts stay untouched.
+const CONFIG_DIR = join(tmpdir(), `pxterm-e2e-${process.pid}`);
+const KNOWN_HOSTS = join(CONFIG_DIR, "known_hosts");
+const FIXTURE = join(ROOT, "crates/pxterm-import/tests/fixtures/reference.mxtsessions");
 
 // xterm pads rows with no-break spaces; \s covers them.
 const PROMPT = /\$\s*$/m;
@@ -85,11 +89,11 @@ async function waitFor(fn, what, ms = 10000) {
   }
 }
 
-rmSync(KNOWN_HOSTS, { force: true }); // first connection must show the trust dialog
+rmSync(CONFIG_DIR, { recursive: true, force: true }); // fresh: no sessions, no known hosts
 
 const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "poc"), shell: true });
 const app = spawn(EXE, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}` },
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR },
 });
 
 let browser;
@@ -106,9 +110,11 @@ try {
   await page.waitForSelector("#btn-new-ssh");
 
   const dialogs = [];
+  const promptAnswers = [];
   let acceptDialogs = true;
   page.on("dialog", async (d) => {
     dialogs.push(d.message());
+    if (d.type() === "prompt") return d.accept(promptAnswers.shift() ?? "");
     await (acceptDialogs ? d.accept() : d.dismiss());
   });
 
@@ -149,6 +155,36 @@ try {
     for (const x of await page.$$(".tab-close")) await x.click();
     await waitFor(async () => (await page.$$(".tab")).length === 0, "all tabs closed");
   }
+
+  await scenario("import a real MobaXterm.ini through the POC sidebar", "fixture lands in saved sessions", async () => {
+    promptAnswers.push(FIXTURE, ""); // path, no master password; the keychain confirm is accepted
+    await page.click("#btn-import");
+    await waitFor(async () => /Imported \d+ session/.test(await page.textContent("#status-message")), "the import status");
+    const status = await page.textContent("#status-message");
+    if (!/Imported 5 session\(s\), 0 already there/.test(status)) throw new Error(`unexpected status: ${status}`);
+    const tree = await page.textContent("#session-tree");
+    for (const name of ["Reference SSH", "Reference SFTP", "Servers", "Web"]) {
+      if (!tree.includes(name)) throw new Error(`"${name}" missing from the tree: ${tree}`);
+    }
+    const saved = JSON.parse(readFileSync(join(CONFIG_DIR, "sessions.json"), "utf8"));
+    if (saved.sessions.length !== 5) throw new Error(`sessions.json holds ${saved.sessions.length} sessions`);
+  });
+
+  await scenario("import a real MobaXterm.ini through the POC sidebar", "second import adds nothing", async () => {
+    promptAnswers.push(FIXTURE, "");
+    await page.click("#btn-import");
+    await waitFor(async () => /0 session\(s\), 5 already there/.test(await page.textContent("#status-message")), "the duplicate-free status");
+  });
+
+  await scenario("import a real MobaXterm.ini through the POC sidebar", "a saved session fills the SSH dialog", async () => {
+    await page.click(".tree-session[title^='Reference SSH']");
+    await waitFor(() => page.isVisible("#ssh-host"), "the SSH dialog");
+    const host = await page.inputValue("#ssh-host");
+    const user = await page.inputValue("#ssh-username");
+    if (host !== "192.0.2.10" || user !== "testuser") throw new Error(`prefill ${user}@${host}`);
+    await page.click("#btn-ssh-cancel");
+    dialogs.length = 0; // the import prompts are not part of the trust scenarios below
+  });
 
   await scenario("first connection asks to trust the host key", async () => {
     await openSsh({ password: "tester-pass" });

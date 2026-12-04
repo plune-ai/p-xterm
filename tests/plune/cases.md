@@ -1,3 +1,58 @@
+<!-- test
+id: 78332c69-bddc-4d38-ac4a-f86142367a97
+updatedAt: 2026-12-04T22:55:16.890Z
+type: manual
+priority: normal
+state: active
+-->
+## a wrong password is never saved in the keychain
+
+## Steps
+
+* Forget the saved password for tester on 127.0.0.1:2222
+* Connect with password wrong and Remember checked
+* Connect again with an empty password field
+
+## Expected result
+
+The first connect fails with an authentication error; the second asks for a password: nothing was saved.
+
+<!-- test
+id: 24ea4a58-0c97-4c34-9b4a-94c0887d667c
+updatedAt: 2026-12-04T22:56:34.250Z
+type: manual
+priority: normal
+state: active
+-->
+## an unknown MobaXterm session type is kept, not dropped
+
+## Steps
+
+* Import a .mxtsessions file with a Serial (type 8) and a Telnet (type 1) session next to SSH sessions
+
+## Expected result
+
+All sessions appear in the result; the unsupported ones are typed unknown with their raw fields kept, and no error stops the import.
+
+<!-- test
+id: 52972823-1bae-4ec5-93be-0f7e08d4d078
+updatedAt: 2026-12-04T22:57:01.502Z
+type: manual
+priority: normal
+state: active
+-->
+## reconnect never trusts a changed host key
+
+## Steps
+
+* Connect to the test host and trust its key
+* Recreate the server with new host keys while the tab is open (docker rm -f, docker rmi, up.sh)
+* Wait for the tab to try to reconnect
+
+## Expected result
+
+Every reconnect attempt is refused with the host-key-changed error; no trust dialog is shown during the reconnect; the tab ends as disconnected and known_hosts still holds the old key.
+
 <!-- suite
 id: bb0e5142-8c8d-470c-a7f5-d654fb980b3b
 updatedAt: 2026-12-04T21:41:16.683Z
@@ -8,10 +63,10 @@ Import of MobaXterm sessions and stored credentials (`crates/pxterm-import`). Fi
 
 <!-- test
 id: 22763c35-3945-463e-bdff-09dfe0273a92
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:30.224Z
 type: automated
 priority: high
-state: draft
+state: active
 spec: crates/pxterm-import/tests/integration.rs:40
 -->
 ## bookmark folders keep their hierarchy @import @mobaxterm
@@ -20,10 +75,10 @@ Folders from `[Bookmarks_N]` `SubRep=` become nested folders in the import resul
 
 <!-- test
 id: d415d798-f6c8-47fd-8ca0-5e623d1b94ff
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:30.520Z
 type: automated
 priority: critical
-state: draft
+state: active
 spec: crates/pxterm-import/tests/integration.rs:51
 -->
 ## all five reference session types parse @import @mobaxterm @smoke
@@ -32,45 +87,37 @@ SSH, RDP, VNC, SFTP and Browser lines of the reference fixture parse into typed 
 
 <!-- test
 id: fa9261b3-4d7f-4163-94db-f9c02bfa848d
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:30.753Z
 type: automated
 priority: normal
-state: draft
+state: active
 spec: crates/pxterm-import/tests/integration.rs:111
 -->
 ## ssh_config export of SSH sessions @import @sshconfig
 
 <!-- test
 id: d8fa6f3c-eb66-470e-998b-aab7e554a3ca
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:30.962Z
 type: automated
 priority: high
-state: draft
+state: active
 spec: crates/pxterm-import/tests/integration.rs:145
 -->
 ## stored passwords decrypt with the machine-keyed scheme @import @credentials @security
 
 <!-- test
 id: 1d1cb3a6-1ce2-4dee-abcb-1c24e40fd84b
-updatedAt: 2026-12-04T21:41:16.683Z
-type: manual
+updatedAt: 2026-12-04T23:11:58.611Z
+type: automated
 priority: high
-state: draft
+state: active
+spec: poc/e2e/smoke.mjs
 -->
 ## import a real MobaXterm.ini through the POC sidebar @import @poc
 
 ## Preconditions
 
-A `MobaXterm.ini` exported from MobaXterm with at least two folders and one SSH session. PXterm POC running (`npm run tauri dev` in `poc/`).
-
-## Steps
-
-* Press Import in the sidebar and pick the ini file
-  *Expected*: the sidebar shows the folder tree with every session of the ini
-* Click an SSH session
-  *Expected*: host, port, user and key path fill the SSH form; the password field stays empty
-* Import the same file with a wrong master password
-  *Expected*: a readable error, the sidebar keeps its previous content
+The reference fixture `crates/pxterm-import/tests/fixtures/reference.mxtsessions` (five sessions in nested folders). PXterm POC running with an empty config folder. Automated in `poc/e2e/smoke.mjs`.
 
 <!-- suite
 id: 027d2899-570f-415d-afbe-d428ae004a2d
@@ -82,10 +129,10 @@ SSH terminal tab in the POC against the test host from `tools/test-sshd` (`bash 
 
 <!-- test
 id: 4716edd7-cb68-4565-b06e-f896c6a7f9f9
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:23.904Z
 type: manual
 priority: critical
-state: draft
+state: active
 -->
 ## connect with a password and run commands @ssh @smoke
 
@@ -104,10 +151,10 @@ Test sshd running. PXterm POC running.
 
 <!-- test
 id: e87465da-1f72-4596-98ff-a52db00feab0
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:31.444Z
 type: manual
 priority: critical
-state: draft
+state: active
 -->
 ## connect with an ed25519 key @ssh @auth
 
@@ -122,10 +169,10 @@ Test sshd running; key `tools/test-sshd/keys/id_ed25519`.
 
 <!-- test
 id: 3fb52e96-4b98-4815-a01a-c0d8ce1fa37f
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:31.704Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## connect with an RSA PEM key @ssh @auth
 
@@ -140,10 +187,10 @@ Test sshd running; key `tools/test-sshd/keys/id_rsa` (PEM).
 
 <!-- test
 id: cd215232-3534-48d3-8aa1-6926840f1742
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:31.967Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## resize the window during a session @ssh @terminal
 
@@ -158,10 +205,10 @@ state: draft
 
 <!-- test
 id: 292b68f2-ecbc-4b2c-bde9-5f2199db1154
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:32.224Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## close the tab disconnects cleanly @ssh
 
@@ -174,10 +221,10 @@ state: draft
 
 <!-- test
 id: fa303e45-67a0-48b4-b231-800e66618791
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:32.449Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## remote exit closes the session @ssh
 
@@ -188,10 +235,10 @@ state: draft
 
 <!-- test
 id: d3f94426-ee11-4cf2-a859-03b2ceefc3ce
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:32.691Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## wrong password shows a readable error @ssh @negative
 
@@ -202,10 +249,10 @@ state: draft
 
 <!-- test
 id: 5a65866e-cbe1-4b1e-8799-067b13e4e46a
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:32.944Z
 type: manual
 priority: normal
-state: draft
+state: active
 -->
 ## unreachable host and closed port fail fast @ssh @negative
 
@@ -218,10 +265,10 @@ state: draft
 
 <!-- test
 id: c49d6e6a-6ecf-43c7-91bf-3b4b313109e2
-updatedAt: 2026-12-04T22:03:46.354Z
+updatedAt: 2026-12-04T22:54:33.232Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## connection drop reconnects and keeps the scrollback @ssh @reconnect
 
@@ -240,10 +287,10 @@ WBS 4.1.3: keepalive every 60 s; a connection that drops without an exit status 
 
 <!-- test
 id: 86291f9a-1443-409b-8725-52940fe85fb0
-updatedAt: 2026-12-04T22:09:20.494Z
+updatedAt: 2026-12-04T22:54:33.506Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## remembered password connects without typing it @ssh @keychain @security
 
@@ -262,10 +309,10 @@ WBS 4.1.4: the password is kept in the OS credential store (Windows Credential M
 
 <!-- test
 id: 0a27f7af-e42f-4221-a206-53ea63e2fb45
-updatedAt: 2026-12-04T22:09:20.494Z
+updatedAt: 2026-12-04T22:54:33.768Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## SSH agent login @ssh @auth @agent
 
@@ -282,18 +329,18 @@ A running agent with the test key: `ssh-agent` + `ssh-add` (Linux/macOS), the Op
 
 <!-- suite
 id: 7db2b636-6ba2-44a3-9445-a1b04b12ef52
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:36:52.207Z
 -->
 # PXterm > SSH > Host keys
 
-Trust of server host keys (WBS 4.1.2). Today the POC accepts any key; these cases describe the required behaviour.
+Trust of server host keys (WBS 4.1.2): an unknown key needs the user's confirmation of its SHA256 fingerprint, a changed key is refused until the user replaces it.
 
 <!-- test
 id: e4f9b935-e8da-4e53-ac0e-6b6c879c70a2
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:34.001Z
 type: manual
 priority: critical
-state: draft
+state: active
 -->
 ## first connection asks to trust the host key @ssh @security @known_hosts
 
@@ -312,10 +359,10 @@ Empty PXterm known_hosts. Test sshd running.
 
 <!-- test
 id: f0a07759-db84-4615-a0fc-cace63b6c383
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:34.248Z
 type: manual
 priority: critical
-state: draft
+state: active
 -->
 ## changed host key blocks the connection @ssh @security @known_hosts
 
@@ -334,10 +381,10 @@ The test host is already trusted.
 
 <!-- test
 id: a65be940-00f5-42f3-aada-9d4774ac7ba3
-updatedAt: 2026-12-04T22:00:04.802Z
+updatedAt: 2026-12-04T22:54:34.519Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## declining the trust dialog does not connect @ssh @security @known_hosts
 
@@ -360,10 +407,10 @@ SFTP over the same SSH connection.
 
 <!-- test
 id: 784d9dd6-040f-4783-9aa7-07d3107cf92f
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:50:48.205Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## list and navigate directories @sftp @smoke
 
@@ -376,10 +423,10 @@ state: draft
 
 <!-- test
 id: a8883e57-0220-4c7b-9444-22b9af3cfd0d
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:51:59.535Z
 type: manual
 priority: high
-state: draft
+state: active
 -->
 ## download and upload a file @sftp
 
@@ -392,10 +439,10 @@ state: draft
 
 <!-- test
 id: 42d19b94-8ad1-463d-89ab-6888d2529400
-updatedAt: 2026-12-04T22:00:04.802Z
+updatedAt: 2026-12-04T22:54:34.780Z
 type: manual
 priority: critical
-state: draft
+state: active
 -->
 ## SFTP traffic never shows up in the terminal @sftp @terminal @regression
 
@@ -416,10 +463,10 @@ updatedAt: 2026-12-04T21:41:16.683Z
 
 <!-- test
 id: c86606df-1fac-432d-a069-5c4a34a4ac35
-updatedAt: 2026-12-04T21:41:16.683Z
+updatedAt: 2026-12-04T22:54:35.031Z
 type: manual
 priority: normal
-state: draft
+state: active
 -->
 ## broadcast input goes to every open tab @terminal @broadcast
 
