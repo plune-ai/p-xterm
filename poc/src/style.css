@@ -393,3 +393,8 @@ button:hover {
 .hidden {
   display: none !important;
 }
+
+.tab.reconnecting .tab-label {
+  color: #e5c07b;
+  font-style: italic;
+}

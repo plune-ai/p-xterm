@@ -28,6 +28,8 @@ pub struct SshConfig {
     /// Fingerprint the user accepted in the host-key dialog.
     #[serde(default)]
     pub trust_fingerprint: Option<String>,
+    #[serde(default = "default_timeout")]
+    pub connect_timeout_secs: u64,
     #[serde(default = "default_cols")]
     pub cols: u32,
     #[serde(default = "default_rows")]
@@ -36,6 +38,9 @@ pub struct SshConfig {
 
 fn default_port() -> u16 {
     22
+}
+fn default_timeout() -> u64 {
+    10
 }
 fn default_cols() -> u32 {
     80
@@ -89,7 +94,7 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
         auth,
         known_hosts,
         trust_fingerprint: config.trust_fingerprint,
-        connect_timeout: Duration::from_secs(10),
+        connect_timeout: Duration::from_secs(config.connect_timeout_secs.clamp(1, 120)),
         cols: config.cols,
         rows: config.rows,
     })
@@ -102,6 +107,8 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     let sessions = state.sessions.clone();
     let sid = id.clone();
     tauri::async_runtime::spawn(async move {
+        // An exit status means the shell ended on purpose; without one the connection dropped.
+        let mut clean = false;
         while let Some(ev) = events.recv().await {
             match ev {
                 Event::Data(d) => {
@@ -109,14 +116,16 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
                     let _ = app.emit(&format!("ssh-data:{sid}"), b64);
                 }
                 Event::ExitStatus(code) => {
+                    clean = true;
                     let _ = app.emit(&format!("ssh-exit:{sid}"), json!({"code": code}));
                 }
                 Event::Closed => break,
             }
         }
-        // Remote end closed (or the connection dropped): forget the session.
+        // Ended by the remote side or a dropped connection (not by ssh_disconnect,
+        // which removes the session first): forget it and tell the UI how it ended.
         if sessions.lock().unwrap().remove(&sid).is_some() {
-            let _ = app.emit(&format!("ssh-exit:{sid}"), json!({"code": null}));
+            let _ = app.emit(&format!("ssh-closed:{sid}"), json!({"clean": clean}));
         }
     });
     Ok(id)

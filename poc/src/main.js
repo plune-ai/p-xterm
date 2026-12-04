@@ -80,6 +80,7 @@ const sshForm = {
   password: $("ssh-password"),
   key: $("ssh-key"),
   passphrase: $("ssh-passphrase"),
+  timeout: $("ssh-timeout"),
 };
 
 function updateStatusBar() {
@@ -198,6 +199,7 @@ async function disconnectTab(tab) {
 }
 
 async function closeTab(tab) {
+  tab.closing = true; // a closed tab must not reconnect
   await disconnectTab(tab);
   for (const u of tab.unlisteners) {
     try {
@@ -238,30 +240,18 @@ function parseConnectError(raw) {
 async function askHostKeyTrust(err, host, port) {
   if (err.kind === "host_key_unknown") {
     const ok = window.confirm(
-      `First connection to ${host}:${port}.
-
-` +
-        `Server key: ${err.algorithm}
-${err.fingerprint}
-
-` +
+      `First connection to ${host}:${port}.\n\n` +
+        `Server key: ${err.algorithm}\n${err.fingerprint}\n\n` +
         `Check this fingerprint with the server's administrator. Trust it and connect?`
     );
     return ok ? err.fingerprint : null;
   }
   if (err.kind === "host_key_changed") {
     const ok = window.confirm(
-      `WARNING: THE HOST KEY OF ${host}:${port} HAS CHANGED.
-
-` +
+      `WARNING: THE HOST KEY OF ${host}:${port} HAS CHANGED.\n\n` +
         `Someone may be intercepting this connection (man-in-the-middle). ` +
-        `It can also be a reinstalled server.
-
-` +
-        `New key: ${err.algorithm}
-${err.fingerprint}
-
-` +
+        `It can also be a reinstalled server.\n\n` +
+        `New key: ${err.algorithm}\n${err.fingerprint}\n\n` +
         `Replace the stored key and connect? Choose Cancel unless you know why it changed.`
     );
     return ok ? err.fingerprint : null;
@@ -269,12 +259,12 @@ ${err.fingerprint}
   return null;
 }
 
-async function connectSsh({ host, port, username, password, keyPath, passphrase }) {
+async function connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs }) {
   const title = username ? `${username}@${host}` : host;
   const tab = createTab(title);
   tab.term.writeln(`\x1b[36mConnecting to ${title}:${port}...\x1b[0m`);
 
-  const args = { host, port, username };
+  const args = { host, port, username, connect_timeout_secs: timeoutSecs || 10 };
   if (password) args.password = password;
   if (passphrase) args.passphrase = passphrase;
   if (keyPath) {
@@ -287,6 +277,21 @@ async function connectSsh({ host, port, username, password, keyPath, passphrase 
     }
   }
 
+  tab.args = args;
+  if (!(await attachSession(tab, { interactive: true }))) return tab;
+  setStatus(`Connected: ${title}`);
+  if (activeTab !== tab) activateTab(tab);
+  return tab;
+}
+
+// Waits between reconnect attempts after the connection drops.
+const RECONNECT_DELAYS_MS = [1000, 2000, 4000];
+
+// Opens a session for `tab` with `tab.args`. Returns true when connected.
+// Interactive: host-key dialogs may be shown. A reconnect is not interactive,
+// so a changed host key stops it instead of being trusted silently.
+async function attachSession(tab, { interactive }) {
+  const args = tab.args;
   // The id is ours, so we listen before connecting: no output is lost between
   // the backend's first event and the moment the listener is registered.
   const sessionId = `s${++sessionCounter}`;
@@ -300,16 +305,23 @@ async function connectSsh({ host, port, username, password, keyPath, passphrase 
     }
   });
   const u2 = await listen(`ssh-exit:${sessionId}`, (event) => {
-    tab.connected = false;
-    tab.tabEl.classList.add("disconnected");
     const code = event.payload && event.payload.code;
-    tab.term.writeln(
-      `
-[33m[disconnected]${code !== undefined && code !== null ? ` exit code ${code}` : ""}[0m`
-    );
-    updateStatusBar();
+    if (code !== undefined && code !== null) tab.exitCode = code;
   });
-  tab.unlisteners.push(u1, u2);
+  const u3 = await listen(`ssh-closed:${sessionId}`, (event) => {
+    tab.connected = false;
+    updateStatusBar();
+    if ((event.payload && event.payload.clean) || tab.closing) {
+      tab.tabEl.classList.add("disconnected");
+      const code = tab.exitCode;
+      tab.term.writeln(
+        `\r\n\x1b[33m[disconnected]${code !== undefined && code !== null ? ` exit code ${code}` : ""}\x1b[0m`
+      );
+      return;
+    }
+    reconnect(tab);
+  });
+  tab.unlisteners.push(u1, u2, u3);
 
   for (;;) {
     try {
@@ -317,33 +329,52 @@ async function connectSsh({ host, port, username, password, keyPath, passphrase 
       break;
     } catch (raw) {
       const err = parseConnectError(raw);
-      const trust = await askHostKeyTrust(err, host, port);
+      const trust = interactive ? await askHostKeyTrust(err, args.host, args.port) : null;
       if (trust) {
         args.trust_fingerprint = trust;
-        tab.term.writeln(`[36mTrusting ${err.algorithm} ${err.fingerprint}, reconnecting...[0m`);
+        tab.term.writeln(`\x1b[36mTrusting ${err.algorithm} ${err.fingerprint}, reconnecting...\x1b[0m`);
         continue;
       }
-      tab.term.writeln(`[31mConnection failed: ${err.message}[0m`);
-      setStatus(`ssh_connect failed: ${err.message}`);
-      return tab;
+      tab.lastError = err.message;
+      if (interactive) {
+        tab.term.writeln(`\x1b[31mConnection failed: ${err.message}\x1b[0m`);
+        setStatus(`ssh_connect failed: ${err.message}`);
+      }
+      return false;
     }
   }
+  // Recorded in known_hosts now; never carry a trust decision into a later reconnect.
+  delete args.trust_fingerprint;
 
   tab.sessionId = sessionId;
   tab.connected = true;
-
-  // Send the initial PTY size.
+  tab.tabEl.classList.remove("disconnected");
   tab.fit.fit();
-  invoke("ssh_resize", {
-    session_id: sessionId,
-    cols: tab.term.cols,
-    rows: tab.term.rows,
-  }).catch(() => {});
-
-  setStatus(`Connected: ${title}`);
+  invoke("ssh_resize", { session_id: sessionId, cols: tab.term.cols, rows: tab.term.rows }).catch(() => {});
   updateStatusBar();
-  if (activeTab !== tab) activateTab(tab);
-  return tab;
+  return true;
+}
+
+// The connection dropped without an exit status: try again with the same
+// credentials, keeping the terminal (and its scrollback).
+async function reconnect(tab) {
+  tab.tabEl.classList.add("reconnecting");
+  for (const [i, delay] of RECONNECT_DELAYS_MS.entries()) {
+    tab.term.writeln(
+      `\r\n\x1b[33m[connection lost] reconnecting in ${delay / 1000}s (attempt ${i + 1}/${RECONNECT_DELAYS_MS.length})\x1b[0m`
+    );
+    await new Promise((r) => setTimeout(r, delay));
+    if (tab.closing) return;
+    if (await attachSession(tab, { interactive: false })) {
+      tab.tabEl.classList.remove("reconnecting");
+      tab.term.writeln(`\x1b[32m[reconnected]\x1b[0m`);
+      setStatus(`Reconnected: ${tab.title}`);
+      return;
+    }
+  }
+  tab.tabEl.classList.remove("reconnecting");
+  tab.tabEl.classList.add("disconnected");
+  tab.term.writeln(`\x1b[31m[disconnected] could not reconnect: ${tab.lastError}\x1b[0m`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -374,12 +405,13 @@ $("btn-ssh-connect").addEventListener("click", () => {
   const password = sshForm.password.value || null;
   const keyPath = sshForm.key.value.trim() || null;
   const passphrase = sshForm.passphrase.value || null;
+  const timeoutSecs = parseInt(sshForm.timeout.value, 10) || 10;
   if (!host) {
     setStatus("Host is required");
     return;
   }
   closeSshDialog();
-  connectSsh({ host, port, username, password, keyPath, passphrase });
+  connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs });
 });
 
 /* ------------------------------------------------------------------ */
