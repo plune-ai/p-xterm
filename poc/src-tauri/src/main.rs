@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 pub struct AppState {
-    pub sessions: Arc<Mutex<HashMap<String, ssh::SshSession>>>,
+    pub sessions: Arc<Mutex<HashMap<String, Arc<pxterm_ssh::Session>>>>,
 }
 
 fn main() {

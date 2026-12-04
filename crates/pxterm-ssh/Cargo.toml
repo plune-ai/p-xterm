@@ -1,0 +1,14 @@
+[package]
+name = "pxterm-ssh"
+version = "0.1.0"
+edition = "2024"
+description = "PXterm SSH core: connection, host-key trust, PTY shell (no GUI dependencies)"
+license = "Apache-2.0"
+
+[dependencies]
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
+tokio = { version = "1", features = ["sync", "time"] }
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }

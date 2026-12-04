@@ -3332,16 +3332,23 @@ dependencies = [
 name = "pxterm-poc"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "base64 0.22.1",
  "pxterm-import",
- "russh",
+ "pxterm-ssh",
  "russh-sftp",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-fs",
+ "tokio",
+]
+
+[[package]]
+name = "pxterm-ssh"
+version = "0.1.0"
+dependencies = [
+ "russh",
  "thiserror 2.0.21",
  "tokio",
 ]

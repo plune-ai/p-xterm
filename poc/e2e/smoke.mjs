@@ -1,0 +1,229 @@
+// End-to-end smoke of the POC window against tools/test-sshd (Windows: WebView2 over CDP).
+//
+//   bash tools/test-sshd/up.sh
+//   cargo build -p pxterm-poc
+//   cd poc && node e2e/smoke.mjs
+//
+// A scenario is named by the Plune case it checks (tests/plune/cases.md). The run writes
+// e2e/results/junit.xml with one test per case, tagged `@P<case id>`, for `plune run import`.
+// Exit 1 on any FAIL.
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const EXE = join(ROOT, "target/debug/pxterm-poc.exe");
+const CDP_PORT = 9333;
+const HOST = "127.0.0.1";
+const PORT = 2222;
+const KNOWN_HOSTS = join(process.env.APPDATA, "com.pxterm.poc", "known_hosts");
+
+// xterm pads rows with no-break spaces; \s covers them.
+const PROMPT = /\$\s*$/m;
+const results = [];
+let debugText = null;
+// `title` is the Plune case title; `step` tells apart several scenarios of one case.
+async function scenario(title, step, fn) {
+  if (typeof step === "function") [step, fn] = ["", step];
+  const started = Date.now();
+  const name = step ? `${title} (${step})` : title;
+  try {
+    await fn();
+    results.push({ ok: true, title, name, ms: Date.now() - started });
+  } catch (e) {
+    const message = e.message.split("\n")[0];
+    results.push({ ok: false, title, name, ms: Date.now() - started, message });
+    if (debugText) console.error(`--- ${name}: terminal ---\n${(await debugText().catch(() => "")).trimEnd()}`);
+  }
+}
+
+// Case title (tags stripped) -> case id, from the document `plune pull` writes.
+function caseIds() {
+  const md = readFileSync(join(ROOT, "tests/plune/cases.md"), "utf8").replace(/\r\n/g, "\n");
+  const ids = new Map();
+  for (const m of md.matchAll(/<!-- test\n([\s\S]*?)-->\n## (.+)/g)) {
+    const id = /^id: (\S+)/m.exec(m[1])?.[1];
+    if (id) ids.set(m[2].replace(/\s@\S+/g, "").trim(), id);
+  }
+  return ids;
+}
+
+const xml = (s) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+
+function writeJunit() {
+  const ids = caseIds();
+  const byCase = new Map();
+  for (const r of results) byCase.set(r.title, [...(byCase.get(r.title) ?? []), r]);
+  const cases = [...byCase].map(([title, rs]) => {
+    const id = ids.get(title);
+    if (!id) console.error(`no Plune case titled "${title}" in tests/plune/cases.md: reported without a case id`);
+    const failed = rs.filter((r) => !r.ok);
+    const time = (rs.reduce((t, r) => t + r.ms, 0) / 1000).toFixed(3);
+    const body = failed.length
+      ? `<failure message="${xml(failed.map((r) => `${r.name}: ${r.message}`).join("; "))}"/>`
+      : "";
+    return `  <testcase classname="poc.e2e.smoke" name="${xml(id ? `${title} @P${id}` : title)}" time="${time}">${body}</testcase>`;
+  });
+  const failures = cases.filter((c) => c.includes("<failure")).length;
+  mkdirSync(join(ROOT, "poc/e2e/results"), { recursive: true });
+  writeFileSync(
+    join(ROOT, "poc/e2e/results/junit.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="pxterm-poc-e2e" tests="${cases.length}" failures="${failures}">\n${cases.join("\n")}\n</testsuite>\n`,
+  );
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(fn, what, ms = 10000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(200);
+  }
+}
+
+rmSync(KNOWN_HOSTS, { force: true }); // first connection must show the trust dialog
+
+const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "poc"), shell: true });
+const app = spawn(EXE, [], {
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}` },
+});
+
+let browser;
+try {
+  browser = await waitFor(
+    () => chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`).catch(() => null),
+    "the app's CDP endpoint",
+    60000,
+  );
+  const page = await waitFor(
+    () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("5173")),
+    "the app page",
+  );
+  await page.waitForSelector("#btn-new-ssh");
+
+  const dialogs = [];
+  let acceptDialogs = true;
+  page.on("dialog", async (d) => {
+    dialogs.push(d.message());
+    await (acceptDialogs ? d.accept() : d.dismiss());
+  });
+
+  const activeText = () =>
+    page.evaluate(() => {
+      const c = [...document.querySelectorAll(".term-container")].find((e) => e.offsetParent !== null);
+      return c ? c.querySelector(".xterm-rows")?.innerText ?? "" : "";
+    });
+  debugText = activeText;
+
+  async function openSsh({ password }) {
+    // The first click can land before main.js wires its handlers: retry until the dialog opens.
+    await waitFor(async () => {
+      await page.click("#btn-new-ssh");
+      return page.isVisible("#ssh-host");
+    }, "the SSH dialog");
+    await page.fill("#ssh-host", HOST);
+    await page.fill("#ssh-port", String(PORT));
+    await page.fill("#ssh-username", "tester");
+    await page.fill("#ssh-password", password);
+    await page.click("#btn-ssh-connect");
+  }
+  async function type(text) {
+    await page.evaluate(() => {
+      const c = [...document.querySelectorAll(".term-container")].find((e) => e.offsetParent !== null);
+      c?.querySelector(".xterm-helper-textarea")?.focus();
+    });
+    await page.keyboard.type(text);
+  }
+  async function closeAllTabs() {
+    for (const x of await page.$$(".tab-close")) await x.click();
+    await waitFor(async () => (await page.$$(".tab")).length === 0, "all tabs closed");
+  }
+
+  await scenario("first connection asks to trust the host key", async () => {
+    await openSsh({ password: "tester-pass" });
+    await waitFor(() => dialogs.length > 0, "the trust dialog");
+    if (!/First connection/.test(dialogs[0]) || !/SHA256:/.test(dialogs[0]))
+      throw new Error(`unexpected dialog: ${dialogs[0]}`);
+    await waitFor(async () => PROMPT.test(await activeText()), "the remote prompt");
+  });
+
+  await scenario("connect with a password and run commands", async () => {
+    await type("echo e2e-$((6*7))\r");
+    await waitFor(async () => (await activeText()).includes("e2e-42"), "echo output");
+  });
+
+  await scenario("list and navigate directories", async () => {
+    await page.fill("#sftp-path", "/");
+    await page.click("#btn-sftp-list");
+    await waitFor(async () => (await page.textContent("#sftp-tbody")).includes("etc"), "/etc in the SFTP listing");
+  });
+
+  await scenario("SFTP traffic never shows up in the terminal", async () => {
+    for (const path of ["/", "/usr", "/"]) {
+      await page.fill("#sftp-path", path);
+      await page.click("#btn-sftp-list");
+      await waitFor(async () => (await page.textContent("#sftp-tbody")).trim().length > 0, `listing of ${path}`);
+    }
+    await type("echo still-$((5*5))\r");
+    await waitFor(async () => (await activeText()).includes("still-25"), "the terminal still answers");
+    if (/openssh\.com|End of file/.test(await activeText())) throw new Error("SFTP protocol bytes in the terminal");
+  });
+
+  await scenario("remote exit closes the session", async () => {
+    await type("exit\r");
+    await waitFor(async () => (await activeText()).includes("[disconnected]"), "the disconnected marker");
+    await closeAllTabs();
+  });
+
+  await scenario("first connection asks to trust the host key", "no dialog the second time", async () => {
+    const before = dialogs.length;
+    await openSsh({ password: "tester-pass" });
+    await waitFor(async () => PROMPT.test(await activeText()), "the remote prompt");
+    if (dialogs.length !== before) throw new Error(`a dialog appeared: ${dialogs.at(-1)}`);
+    await closeAllTabs();
+  });
+
+  await scenario("wrong password shows a readable error", async () => {
+    await openSsh({ password: "wrong" });
+    await waitFor(async () => /authentication failed/i.test(await activeText()), "the auth error in the tab");
+    await closeAllTabs();
+  });
+
+  await scenario("broadcast input goes to every open tab", async () => {
+    await openSsh({ password: "tester-pass" });
+    await waitFor(async () => PROMPT.test(await activeText()), "prompt in tab 1");
+    await openSsh({ password: "tester-pass" });
+    await waitFor(async () => (await page.$$(".tab")).length === 2 && PROMPT.test(await activeText()), "prompt in tab 2");
+    await page.check("#broadcast-checkbox");
+    await type("echo both-$((2+3))\r");
+    // xterm pauses rendering of hidden tabs, so look at each tab the way a user would: open it.
+    for (const [i, tabEl] of (await page.$$(".tab-label")).entries()) {
+      await tabEl.click();
+      await waitFor(async () => (await activeText()).includes("both-5"), `output in tab ${i + 1}`);
+    }
+    await page.uncheck("#broadcast-checkbox");
+    await closeAllTabs();
+  });
+
+  acceptDialogs = false;
+  await scenario("declining the trust dialog does not connect", async () => {
+    rmSync(KNOWN_HOSTS, { force: true });
+    const before = dialogs.length;
+    await openSsh({ password: "tester-pass" });
+    await waitFor(() => dialogs.length > before, "the trust dialog");
+    await waitFor(async () => /Connection failed/.test(await activeText()), "the refusal in the tab");
+    await closeAllTabs();
+  });
+} finally {
+  await browser?.close().catch(() => {});
+  app.kill();
+  spawn("taskkill", ["/pid", String(vite.pid), "/T", "/F"], { shell: true });
+}
+
+for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.ok ? "" : `  ${r.message}`}`);
+writeJunit();
+process.exit(results.some((r) => !r.ok) || results.length === 0 ? 1 : 0);
