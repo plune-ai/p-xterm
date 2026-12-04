@@ -16,3 +16,6 @@ node_modules/
 target/
 dist/
 *.log
+
+# Local MCP wiring (reads .env)
+.mcp.json

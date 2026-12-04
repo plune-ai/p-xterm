@@ -1,23 +1,20 @@
-//! SSH sessions on top of russh: auth (password / PEM key), PTY shell,
-//! channel data bridged to Tauri events.
+//! Tauri bridge over `pxterm-ssh`: commands in, `ssh-data:` / `ssh-exit:` events out.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use base64::Engine;
-use russh::client::{self, Handle};
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
-use russh::{Channel, ChannelId};
+use pxterm_ssh::{Auth, ConnectConfig, ConnectError, Event, Session};
 use serde::Deserialize;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::AppState;
 
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
 #[derive(Deserialize)]
 pub struct SshConfig {
+    /// Chosen by the UI, so it can listen for events before connecting.
+    pub session_id: String,
     pub host: String,
     #[serde(default = "default_port")]
     pub port: u16,
@@ -28,6 +25,9 @@ pub struct SshConfig {
     pub private_key_pem: Option<String>,
     #[serde(default)]
     pub passphrase: Option<String>,
+    /// Fingerprint the user accepted in the host-key dialog.
+    #[serde(default)]
+    pub trust_fingerprint: Option<String>,
     #[serde(default = "default_cols")]
     pub cols: u32,
     #[serde(default = "default_rows")]
@@ -44,233 +44,118 @@ fn default_rows() -> u32 {
     24
 }
 
-pub struct SshSession {
-    pub handle: Arc<Handle<SshHandler>>,
-    pub channel: Arc<Channel<client::Msg>>,
-}
-
-fn emit_error(app: &AppHandle, id: &str, message: &str) {
-    let _ = app.emit(
-        &format!("ssh-error:{id}"),
-        json!({"message": message}),
-    );
-}
-
-pub struct SshHandler {
-    app: AppHandle,
-    session_id: String,
-}
-
-impl client::Handler for SshHandler {
-    type Error = russh::Error;
-
-    async fn check_server_key(
-        &mut self,
-        _server_public_key: &PublicKeyOrCertificate,
-    ) -> Result<bool, Self::Error> {
-        // POC: accept any host key. TODO: known_hosts verification.
-        Ok(true)
-    }
-
-    async fn data(
-        &mut self,
-        _channel: ChannelId,
-        data: &[u8],
-        _session: &mut client::Session,
-    ) -> Result<(), Self::Error> {
-        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
-        let _ = self.app.emit(&format!("ssh-data:{}", self.session_id), b64);
-        Ok(())
-    }
-
-    async fn extended_data(
-        &mut self,
-        _channel: ChannelId,
-        _ext: u32,
-        data: &[u8],
-        _session: &mut client::Session,
-    ) -> Result<(), Self::Error> {
-        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
-        let _ = self.app.emit(&format!("ssh-data:{}", self.session_id), b64);
-        Ok(())
-    }
-
-    async fn exit_status(
-        &mut self,
-        _channel: ChannelId,
-        exit_status: u32,
-        _session: &mut client::Session,
-    ) -> Result<(), Self::Error> {
-        let _ = self.app.emit(
-            &format!("ssh-exit:{}", self.session_id),
-            json!({"code": exit_status}),
-        );
-        Ok(())
-    }
-
-    async fn channel_eof(
-        &mut self,
-        _channel: ChannelId,
-        _session: &mut client::Session,
-    ) -> Result<(), Self::Error> {
-        let _ = self.app.emit(
-            &format!("ssh-exit:{}", self.session_id),
-            json!({"code": null}),
-        );
-        Ok(())
-    }
-
-    async fn channel_close(
-        &mut self,
-        _channel: ChannelId,
-        _session: &mut client::Session,
-    ) -> Result<(), Self::Error> {
-        let _ = self.app.emit(
-            &format!("ssh-exit:{}", self.session_id),
-            json!({"code": null}),
-        );
-        Ok(())
-    }
-}
-
-#[tauri::command]
-pub async fn ssh_connect(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    config: SshConfig,
-) -> Result<String, String> {
-    let session_id = format!("s{}", NEXT_ID.fetch_add(1, Ordering::SeqCst));
-    let handler = SshHandler {
-        app: app.clone(),
-        session_id: session_id.clone(),
+/// Errors go to the UI as JSON, so it can open the right dialog.
+fn ui_error(e: &ConnectError) -> String {
+    let (kind, extra) = match e {
+        ConnectError::HostKeyUnknown { algorithm, fingerprint } => {
+            ("host_key_unknown", json!({"algorithm": algorithm, "fingerprint": fingerprint}))
+        }
+        ConnectError::HostKeyChanged { algorithm, fingerprint } => {
+            ("host_key_changed", json!({"algorithm": algorithm, "fingerprint": fingerprint}))
+        }
+        ConnectError::AuthRejected => ("auth_rejected", json!({})),
+        ConnectError::Timeout(_) => ("timeout", json!({})),
+        ConnectError::Unreachable(_) => ("unreachable", json!({})),
+        _ => ("error", json!({})),
     };
+    let mut v = extra;
+    v["kind"] = json!(kind);
+    v["message"] = json!(e.to_string());
+    v.to_string()
+}
 
-    let cfg = russh::client::Config::default();
-    let mut handle = client::connect(
-        Arc::new(cfg),
-        (config.host.clone(), config.port),
-        handler,
-    )
-    .await
-    .map_err(|e| {
-        emit_error(&app, &session_id, &e.to_string());
-        format!("connect failed: {e}")
-    })?;
-
-    let authed = if let Some(password) = config.password.as_deref().filter(|p| !p.is_empty()) {
-        let res = handle
-            .authenticate_password(config.username.clone(), password.to_string())
-            .await
-            .map_err(|e| {
-                emit_error(&app, &session_id, &e.to_string());
-                format!("password auth failed: {e}")
-            })?;
-        res.success()
-    } else if let Some(pem) = config.private_key_pem.as_deref().filter(|p| !p.is_empty()) {
-        let key = decode_secret_key(pem, config.passphrase.as_deref()).map_err(|e| {
-            emit_error(&app, &session_id, &e.to_string());
-            format!("invalid private key: {e}")
-        })?;
-        let res = handle
-            .authenticate_publickey(
-                config.username.clone(),
-                PrivateKeyWithHashAlg::new(Arc::new(key), None),
-            )
-            .await
-            .map_err(|e| {
-                emit_error(&app, &session_id, &e.to_string());
-                format!("key auth failed: {e}")
-            })?;
-        res.success()
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: SshConfig) -> Result<String, String> {
+    if state.sessions.lock().unwrap().contains_key(&config.session_id) {
+        return Err(json!({"kind": "error", "message": "session id already in use"}).to_string());
+    }
+    let auth = if let Some(pw) = config.password.filter(|p| !p.is_empty()) {
+        Auth::Password(pw)
+    } else if let Some(pem) = config.private_key_pem.filter(|p| !p.is_empty()) {
+        Auth::Key { pem, passphrase: config.passphrase.filter(|p| !p.is_empty()) }
     } else {
-        let msg = "password or private_key_pem is required".to_string();
-        emit_error(&app, &session_id, &msg);
-        return Err(msg);
+        return Err(json!({"kind": "error", "message": "password or private key is required"}).to_string());
     };
+    let known_hosts = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| json!({"kind": "error", "message": e.to_string()}).to_string())?
+        .join("known_hosts");
 
-    if !authed {
-        let msg = "authentication failed".to_string();
-        emit_error(&app, &session_id, &msg);
-        return Err(msg);
-    }
+    let (session, mut events) = pxterm_ssh::connect(ConnectConfig {
+        host: config.host,
+        port: config.port,
+        username: config.username,
+        auth,
+        known_hosts,
+        trust_fingerprint: config.trust_fingerprint,
+        connect_timeout: Duration::from_secs(10),
+        cols: config.cols,
+        rows: config.rows,
+    })
+    .await
+    .map_err(|e| ui_error(&e))?;
 
-    let channel = handle.channel_open_session().await.map_err(|e| {
-        emit_error(&app, &session_id, &e.to_string());
-        format!("channel open failed: {e}")
-    })?;
-    channel
-        .request_pty(true, "xterm-256color", config.cols, config.rows, 0, 0, &[])
-        .await
-        .map_err(|e| {
-            emit_error(&app, &session_id, &e.to_string());
-            format!("pty request failed: {e}")
-        })?;
-    channel.request_shell(true).await.map_err(|e| {
-        emit_error(&app, &session_id, &e.to_string());
-        format!("shell request failed: {e}")
-    })?;
+    let id = config.session_id;
+    state.sessions.lock().unwrap().insert(id.clone(), Arc::new(session));
 
-    state.sessions.lock().unwrap().insert(
-        session_id.clone(),
-        SshSession {
-            handle: Arc::new(handle),
-            channel: Arc::new(channel),
-        },
-    );
-    Ok(session_id)
+    let sessions = state.sessions.clone();
+    let sid = id.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(ev) = events.recv().await {
+            match ev {
+                Event::Data(d) => {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(d);
+                    let _ = app.emit(&format!("ssh-data:{sid}"), b64);
+                }
+                Event::ExitStatus(code) => {
+                    let _ = app.emit(&format!("ssh-exit:{sid}"), json!({"code": code}));
+                }
+                Event::Closed => break,
+            }
+        }
+        // Remote end closed (or the connection dropped): forget the session.
+        if sessions.lock().unwrap().remove(&sid).is_some() {
+            let _ = app.emit(&format!("ssh-exit:{sid}"), json!({"code": null}));
+        }
+    });
+    Ok(id)
 }
 
-#[tauri::command]
-pub async fn ssh_write(
-    state: State<'_, AppState>,
-    session_id: String,
-    data_b64: String,
-) -> Result<(), String> {
-    let data = base64::engine::general_purpose::STANDARD
-        .decode(&data_b64)
-        .map_err(|e| format!("invalid base64: {e}"))?;
-    let channel = state
+fn session(state: &State<'_, AppState>, id: &str) -> Result<Arc<Session>, String> {
+    state
         .sessions
         .lock()
         .unwrap()
-        .get(&session_id)
-        .map(|s| s.channel.clone())
-        .ok_or_else(|| format!("unknown session: {session_id}"))?;
-    channel
-        .data_bytes(data)
+        .get(id)
+        .cloned()
+        .ok_or_else(|| format!("unknown session: {id}"))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ssh_write(state: State<'_, AppState>, session_id: String, data_b64: String) -> Result<(), String> {
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(&data_b64)
+        .map_err(|e| format!("invalid base64: {e}"))?;
+    session(&state, &session_id)?
+        .write(&data)
         .await
         .map_err(|e| format!("write failed: {e}"))
 }
 
-#[tauri::command]
-pub async fn ssh_resize(
-    state: State<'_, AppState>,
-    session_id: String,
-    cols: u32,
-    rows: u32,
-) -> Result<(), String> {
-    let channel = state
-        .sessions
-        .lock()
-        .unwrap()
-        .get(&session_id)
-        .map(|s| s.channel.clone())
-        .ok_or_else(|| format!("unknown session: {session_id}"))?;
-    channel
-        .window_change(cols, rows, 0, 0)
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ssh_resize(state: State<'_, AppState>, session_id: String, cols: u32, rows: u32) -> Result<(), String> {
+    session(&state, &session_id)?
+        .resize(cols, rows)
         .await
         .map_err(|e| format!("resize failed: {e}"))
 }
 
-#[tauri::command]
-pub async fn ssh_disconnect(
-    state: State<'_, AppState>,
-    session_id: String,
-) -> Result<(), String> {
-    let session = state.sessions.lock().unwrap().remove(&session_id);
-    if let Some(s) = session {
-        let _ = s.channel.eof().await;
-        let _ = s.channel.close().await;
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ssh_disconnect(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    let s = state.sessions.lock().unwrap().remove(&session_id);
+    if let Some(s) = s {
+        s.close().await;
     }
     Ok(())
 }

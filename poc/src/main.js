@@ -224,6 +224,51 @@ async function closeTab(tab) {
 /* SSH connect + event wiring                                          */
 /* ------------------------------------------------------------------ */
 
+let sessionCounter = 0;
+
+function parseConnectError(raw) {
+  try {
+    const e = JSON.parse(String(raw));
+    if (e && e.kind) return e;
+  } catch (_) {}
+  return { kind: "error", message: String(raw) };
+}
+
+// Returns the fingerprint to trust, or null when the user declines.
+async function askHostKeyTrust(err, host, port) {
+  if (err.kind === "host_key_unknown") {
+    const ok = window.confirm(
+      `First connection to ${host}:${port}.
+
+` +
+        `Server key: ${err.algorithm}
+${err.fingerprint}
+
+` +
+        `Check this fingerprint with the server's administrator. Trust it and connect?`
+    );
+    return ok ? err.fingerprint : null;
+  }
+  if (err.kind === "host_key_changed") {
+    const ok = window.confirm(
+      `WARNING: THE HOST KEY OF ${host}:${port} HAS CHANGED.
+
+` +
+        `Someone may be intercepting this connection (man-in-the-middle). ` +
+        `It can also be a reinstalled server.
+
+` +
+        `New key: ${err.algorithm}
+${err.fingerprint}
+
+` +
+        `Replace the stored key and connect? Choose Cancel unless you know why it changed.`
+    );
+    return ok ? err.fingerprint : null;
+  }
+  return null;
+}
+
 async function connectSsh({ host, port, username, password, keyPath, passphrase }) {
   const title = username ? `${username}@${host}` : host;
   const tab = createTab(title);
@@ -242,17 +287,10 @@ async function connectSsh({ host, port, username, password, keyPath, passphrase 
     }
   }
 
-  let sessionId;
-  try {
-    sessionId = await invoke("ssh_connect", args);
-  } catch (err) {
-    tab.term.writeln(`\x1b[31mConnection failed: ${err}\x1b[0m`);
-    setStatus(`ssh_connect failed: ${err}`);
-    return tab;
-  }
-
-  tab.sessionId = sessionId;
-  tab.connected = true;
+  // The id is ours, so we listen before connecting: no output is lost between
+  // the backend's first event and the moment the listener is registered.
+  const sessionId = `s${++sessionCounter}`;
+  args.session_id = sessionId;
 
   const u1 = await listen(`ssh-data:${sessionId}`, (event) => {
     try {
@@ -266,16 +304,33 @@ async function connectSsh({ host, port, username, password, keyPath, passphrase 
     tab.tabEl.classList.add("disconnected");
     const code = event.payload && event.payload.code;
     tab.term.writeln(
-      `\r\n\x1b[33m[disconnected]${code !== undefined && code !== null ? ` exit code ${code}` : ""}\x1b[0m`
+      `
+[33m[disconnected]${code !== undefined && code !== null ? ` exit code ${code}` : ""}[0m`
     );
     updateStatusBar();
   });
-  const u3 = await listen(`ssh-error:${sessionId}`, (event) => {
-    const message = (event.payload && event.payload.message) || "unknown error";
-    tab.term.writeln(`\r\n\x1b[31m[ssh error] ${message}\x1b[0m`);
-    setStatus(`SSH error (${tab.title}): ${message}`);
-  });
-  tab.unlisteners.push(u1, u2, u3);
+  tab.unlisteners.push(u1, u2);
+
+  for (;;) {
+    try {
+      await invoke("ssh_connect", { config: args });
+      break;
+    } catch (raw) {
+      const err = parseConnectError(raw);
+      const trust = await askHostKeyTrust(err, host, port);
+      if (trust) {
+        args.trust_fingerprint = trust;
+        tab.term.writeln(`[36mTrusting ${err.algorithm} ${err.fingerprint}, reconnecting...[0m`);
+        continue;
+      }
+      tab.term.writeln(`[31mConnection failed: ${err.message}[0m`);
+      setStatus(`ssh_connect failed: ${err.message}`);
+      return tab;
+    }
+  }
+
+  tab.sessionId = sessionId;
+  tab.connected = true;
 
   // Send the initial PTY size.
   tab.fit.fit();

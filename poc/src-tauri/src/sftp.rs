@@ -19,14 +19,15 @@ pub struct FileEntry {
 }
 
 async fn open_sftp(state: &State<'_, AppState>, session_id: &str) -> Result<SftpSession, String> {
-    let handle = state
+    let session = state
         .sessions
         .lock()
         .unwrap()
         .get(session_id)
-        .map(|s| s.handle.clone())
+        .cloned()
         .ok_or_else(|| format!("unknown session: {session_id}"))?;
-    let channel = handle
+    let channel = session
+        .handle()
         .channel_open_session()
         .await
         .map_err(|e| format!("channel open failed: {e}"))?;
@@ -39,7 +40,7 @@ async fn open_sftp(state: &State<'_, AppState>, session_id: &str) -> Result<Sftp
         .map_err(|e| format!("sftp init failed: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn sftp_list(
     state: State<'_, AppState>,
     session_id: String,
@@ -70,7 +71,7 @@ pub async fn sftp_list(
     Ok(entries)
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn sftp_download(
     state: State<'_, AppState>,
     session_id: String,
@@ -92,7 +93,7 @@ pub async fn sftp_download(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub async fn sftp_upload(
     state: State<'_, AppState>,
     session_id: String,

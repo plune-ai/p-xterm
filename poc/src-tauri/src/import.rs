@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-#[tauri::command]
+#[tauri::command(rename_all = "snake_case")]
 pub fn import_sessions(
     path: String,
     master_password: Option<String>,
