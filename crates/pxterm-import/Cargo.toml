@@ -1,0 +1,16 @@
+[package]
+name = "pxterm-import"
+version = "0.1.0"
+edition = "2024"
+description = "PXterm session importers (MobaXterm .ini/.mxtsessions)"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1"
+aes = "0.8"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+encoding_rs = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

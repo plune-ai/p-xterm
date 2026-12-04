@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+# MobaXterm fixtures are CP1252 + CRLF byte-for-byte; never normalize.
+*.mxtsessions binary
+*.ini binary
+*.ico binary
