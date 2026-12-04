@@ -216,6 +216,28 @@ state: draft
 * Connect to 127.0.0.1:2299 (nothing listening)
   *Expected*: «connection refused» error at once
 
+<!-- test
+id: c49d6e6a-6ecf-43c7-91bf-3b4b313109e2
+updatedAt: 2026-12-04T22:03:46.354Z
+type: manual
+priority: high
+state: draft
+-->
+## connection drop reconnects and keeps the scrollback @ssh @reconnect
+
+WBS 4.1.3: keepalive every 60 s; a connection that drops without an exit status is reopened with the same credentials (3 attempts: 1 s, 2 s, 4 s). A changed host key stops the reconnect instead of being trusted.
+
+## Steps
+
+* Connect to the test host and run `echo before`
+  *Expected*: `before` is printed
+* Restart the server (`docker restart pxterm-test-sshd`)
+  *Expected*: the tab shows «connection lost, reconnecting», then «reconnected»; `before` is still in the scrollback
+* Run `echo after`
+  *Expected*: `after` is printed in the same tab
+* Type `exit`
+  *Expected*: «disconnected, exit code 0»; no reconnect attempt
+
 <!-- suite
 id: 7db2b636-6ba2-44a3-9445-a1b04b12ef52
 updatedAt: 2026-12-04T21:41:16.683Z

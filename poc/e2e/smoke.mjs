@@ -7,7 +7,7 @@
 // A scenario is named by the Plune case it checks (tests/plune/cases.md). The run writes
 // e2e/results/junit.xml with one test per case, tagged `@P<case id>`, for `plune run import`.
 // Exit 1 on any FAIL.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -206,6 +206,20 @@ try {
       await waitFor(async () => (await activeText()).includes("both-5"), `output in tab ${i + 1}`);
     }
     await page.uncheck("#broadcast-checkbox");
+    await closeAllTabs();
+  });
+
+  await scenario("connection drop reconnects and keeps the scrollback", async () => {
+    await openSsh({ password: "tester-pass" });
+    await waitFor(async () => PROMPT.test(await activeText()), "the remote prompt");
+    await type("echo before-$((3*3))\r");
+    await waitFor(async () => (await activeText()).includes("before-9"), "output before the drop");
+    const r = spawnSync("docker", ["restart", "-t", "0", "pxterm-test-sshd"]);
+    if (r.status !== 0) throw new Error(`docker restart failed: ${r.stderr}`);
+    await waitFor(async () => (await activeText()).includes("[reconnected]"), "the reconnect", 20000);
+    if (!(await activeText()).includes("before-9")) throw new Error("the scrollback was lost");
+    await type("echo after-$((4*4))\r");
+    await waitFor(async () => (await activeText()).includes("after-16"), "output after the reconnect");
     await closeAllTabs();
   });
 
