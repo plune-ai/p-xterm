@@ -25,6 +25,12 @@ pub struct SshConfig {
     pub private_key_pem: Option<String>,
     #[serde(default)]
     pub passphrase: Option<String>,
+    /// Authenticate with the keys of a running SSH agent.
+    #[serde(default)]
+    pub use_agent: bool,
+    /// Keep the typed password / key passphrase in the OS credential store.
+    #[serde(default)]
+    pub remember_secret: bool,
     /// Fingerprint the user accepted in the host-key dialog.
     #[serde(default)]
     pub trust_fingerprint: Option<String>,
@@ -74,12 +80,26 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     if state.sessions.lock().unwrap().contains_key(&config.session_id) {
         return Err(json!({"kind": "error", "message": "session id already in use"}).to_string());
     }
-    let auth = if let Some(pw) = config.password.filter(|p| !p.is_empty()) {
+    let pw_account = pxterm_secrets::account(&config.username, &config.host, config.port, "password");
+    let pp_account = pxterm_secrets::account(&config.username, &config.host, config.port, "passphrase");
+    let typed_password = config.password.filter(|p| !p.is_empty());
+    let typed_passphrase = config.passphrase.filter(|p| !p.is_empty());
+    let mut from_keychain = false;
+    let auth = if config.use_agent {
+        Auth::Agent
+    } else if let Some(pw) = typed_password.clone() {
         Auth::Password(pw)
     } else if let Some(pem) = config.private_key_pem.filter(|p| !p.is_empty()) {
-        Auth::Key { pem, passphrase: config.passphrase.filter(|p| !p.is_empty()) }
+        let passphrase = match typed_passphrase.clone() {
+            Some(p) => Some(p),
+            None => pxterm_secrets::get(&pp_account).ok().flatten(),
+        };
+        Auth::Key { pem, passphrase }
+    } else if let Some(pw) = pxterm_secrets::get(&pw_account).ok().flatten() {
+        from_keychain = true;
+        Auth::Password(pw)
     } else {
-        return Err(json!({"kind": "error", "message": "password or private key is required"}).to_string());
+        return Err(json!({"kind": "error", "message": "enter a password, pick a key, or use the SSH agent"}).to_string());
     };
     let known_hosts = app
         .path()
@@ -88,9 +108,9 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
         .join("known_hosts");
 
     let (session, mut events) = pxterm_ssh::connect(ConnectConfig {
-        host: config.host,
+        host: config.host.clone(),
         port: config.port,
-        username: config.username,
+        username: config.username.clone(),
         auth,
         known_hosts,
         trust_fingerprint: config.trust_fingerprint,
@@ -99,7 +119,22 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
         rows: config.rows,
     })
     .await
-    .map_err(|e| ui_error(&e))?;
+    .map_err(|e| {
+        if from_keychain && matches!(e, ConnectError::AuthRejected) {
+            return json!({"kind": "auth_rejected", "message": "the password saved in the system keychain was rejected: enter it again"}).to_string();
+        }
+        ui_error(&e)
+    })?;
+
+    // Saved only after a successful login, so a mistyped secret is never kept.
+    if config.remember_secret {
+        if let Some(pw) = &typed_password {
+            let _ = pxterm_secrets::set(&pw_account, pw);
+        }
+        if let Some(pp) = &typed_passphrase {
+            let _ = pxterm_secrets::set(&pp_account, pp);
+        }
+    }
 
     let id = config.session_id;
     state.sessions.lock().unwrap().insert(id.clone(), Arc::new(session));
@@ -165,6 +200,15 @@ pub async fn ssh_disconnect(state: State<'_, AppState>, session_id: String) -> R
     let s = state.sessions.lock().unwrap().remove(&session_id);
     if let Some(s) = s {
         s.close().await;
+    }
+    Ok(())
+}
+
+/// Forget the password and key passphrase saved for this login.
+#[tauri::command(rename_all = "snake_case")]
+pub fn secret_forget(username: String, host: String, port: u16) -> Result<(), String> {
+    for kind in ["password", "passphrase"] {
+        pxterm_secrets::delete(&pxterm_secrets::account(&username, &host, port, kind)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

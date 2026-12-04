@@ -238,6 +238,48 @@ WBS 4.1.3: keepalive every 60 s; a connection that drops without an exit status 
 * Type `exit`
   *Expected*: «disconnected, exit code 0»; no reconnect attempt
 
+<!-- test
+id: 86291f9a-1443-409b-8725-52940fe85fb0
+updatedAt: 2026-12-04T22:09:20.494Z
+type: manual
+priority: high
+state: draft
+-->
+## remembered password connects without typing it @ssh @keychain @security
+
+WBS 4.1.4: the password is kept in the OS credential store (Windows Credential Manager, macOS Keychain, Secret Service), only after a successful login.
+
+## Steps
+
+* Connect with the password and «Remember password in the system keychain» checked
+  *Expected*: the session opens; the OS credential store has an entry for service `PXterm`, account `tester@127.0.0.1:2222#password`
+* Close the tab and connect again with an empty password field
+  *Expected*: the session opens without asking for the password
+* Press «Forget saved password» and connect with an empty password field
+  *Expected*: «enter a password, pick a key, or use the SSH agent»; the store entry is gone
+* Connect with a wrong password and «Remember» checked
+  *Expected*: authentication fails and nothing is saved
+
+<!-- test
+id: 0a27f7af-e42f-4221-a206-53ea63e2fb45
+updatedAt: 2026-12-04T22:09:20.494Z
+type: manual
+priority: high
+state: draft
+-->
+## SSH agent login @ssh @auth @agent
+
+## Preconditions
+
+A running agent with the test key: `ssh-agent` + `ssh-add` (Linux/macOS), the OpenSSH Authentication Agent service or Pageant (Windows).
+
+## Steps
+
+* Connect with «Use SSH agent» checked and no password
+  *Expected*: the session opens with the key from the agent
+* Stop the agent and connect the same way
+  *Expected*: «SSH agent: no SSH agent is running …», no crash
+
 <!-- suite
 id: 7db2b636-6ba2-44a3-9445-a1b04b12ef52
 updatedAt: 2026-12-04T21:41:16.683Z

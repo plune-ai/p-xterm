@@ -244,3 +244,20 @@ async fn side_channel_does_not_leak_into_the_shell() {
     s.close().await;
     let _ = std::fs::remove_file(&kh);
 }
+
+/// Needs a running agent holding `tools/test-sshd/keys/id_ed25519`
+/// (CI: `ssh-agent` + `ssh-add`) and `PXTERM_TEST_AGENT=1`.
+#[tokio::test]
+async fn agent_login() {
+    let Some((host, port)) = target() else { return };
+    if std::env::var("PXTERM_TEST_AGENT").as_deref() != Ok("1") {
+        return;
+    }
+    let kh = known_hosts("agent");
+    let fp = trust_host(&host, port, &kh).await;
+    let (s, mut rx) = connect(cfg(&host, port, Auth::Agent, &kh, Some(fp))).await.unwrap();
+    s.write(b"echo agent-$((3+4))\n").await.unwrap();
+    read_until(&mut rx, "agent-7").await;
+    s.close().await;
+    let _ = std::fs::remove_file(&kh);
+}

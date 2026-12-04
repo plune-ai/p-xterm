@@ -398,3 +398,9 @@ button:hover {
   color: #e5c07b;
   font-style: italic;
 }
+
+#ssh-dialog label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -20,6 +20,7 @@ fn main() {
             ssh::ssh_write,
             ssh::ssh_resize,
             ssh::ssh_disconnect,
+            ssh::secret_forget,
             sftp::sftp_list,
             sftp::sftp_download,
             sftp::sftp_upload,
