@@ -1,0 +1,70 @@
+# PXterm sessions file, format v1
+
+One JSON file per user, `sessions.json` in the app config folder. Read and written by `crates/pxterm-store`.
+
+```json
+{
+  "version": 1,
+  "sessions": [
+    {
+      "id": "18a3f0c2b5d4e000-0",
+      "name": "web-1",
+      "folder": "Servers/Web",
+      "kind": "ssh",
+      "host": "192.0.2.10",
+      "port": 22,
+      "user": "deploy",
+      "key_path": "C:\\keys\\id_ed25519",
+      "tags": ["prod"],
+      "pinned": true,
+      "options": { "mobaxterm": { "...": "the original import record" } },
+      "created": 1733356800,
+      "modified": 1733356800,
+      "last_used": 1733400000
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | Format version. A file with a higher version than the app reads is refused, never rewritten. |
+| `id` | Unique in the file. Kept across renames and moves. |
+| `folder` | Path with `/` between segments; empty means the root. |
+| `kind` | `ssh`, `sftp`, `telnet`, `serial`, `rdp`, `vnc`, `shell`, `browser`, `other`. |
+| `host`, `port`, `user`, `key_path` | Connection basics. `key_path` is a path, never the key. |
+| `tags`, `pinned` | Sidebar filtering and pinning. |
+| `options` | Protocol settings. `options.mobaxterm` keeps the whole imported record, so nothing from the source file is lost. |
+| `created`, `modified`, `last_used` | Unix seconds. `last_used` feeds «Recent». |
+
+## Rules
+
+- **No secrets in this file.** Passwords and key passphrases are in the OS credential store (`crates/pxterm-secrets`), service `PXterm`, account `user@host:port#password` or `#passphrase`. Fields named `password` are removed from imported records.
+- **Atomic writes.** The new content goes to `sessions.json.tmp`, is flushed to disk, then renamed over `sessions.json`. A crash leaves either the old or the new file, never half of one.
+- **One writer.** An open store holds an exclusive lock on `sessions.json.lock`. A second PXterm window gets «the sessions file is open in another PXterm window» instead of overwriting.
+- **A damaged file is kept.** It is reported and left as it is; nothing is written over it.
+- **Import is idempotent.** A session whose folder and name already exist is skipped.
+
+## MobaXterm session types
+
+Type numbers are the first field of a MobaXterm session line.
+
+| MobaXterm (type) | PXterm `kind` | Opens in PXterm today |
+|---|---|---|
+| SSH (0) | `ssh` | yes |
+| Telnet (1) | `other` until the telnet importer lands → `telnet` | no (WBS 5.3.1) |
+| Rsh (2) | `other` | no |
+| Xdmcp (3) | `other` | no |
+| RDP (4) | `rdp` | no (WBS 5.1) |
+| VNC (5) | `vnc` | no (WBS 5.2) |
+| FTP (6) | `other` | no |
+| SFTP (7) | `sftp` | yes, as an SSH connection with the SFTP panel |
+| Serial (8) | `other` until the serial importer lands → `serial` | no (WBS 5.3.2) |
+| File (9) | `other` | no |
+| Shell (10) | `other` → `shell` | no (WBS 6.1) |
+| Browser (11) | `browser` | no |
+| Mosh (12) | `other` | no |
+| AWS S3 (13) | `other` | no |
+| WSL (14) | `other` → `shell` | no (WBS 6.1.2) |
+
+Numbers 0, 4, 5, 7 and 11 are confirmed by the format description the importer is built from and by real files. The others are inferred: they follow the order of the session types in that description, which the confirmed five match exactly. Check them against a real file before relying on them. The importer parses types 0, 4, 5, 7 and 11 today and keeps every other line as raw fields.

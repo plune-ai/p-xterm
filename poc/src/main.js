@@ -391,11 +391,12 @@ async function reconnect(tab) {
 /* ------------------------------------------------------------------ */
 
 function openSshDialog(prefill) {
+  dialogSessionId = (prefill && prefill.id) || null;
   sshForm.host.value = (prefill && prefill.host) || "";
   sshForm.port.value = (prefill && prefill.port) || 22;
   sshForm.username.value = (prefill && prefill.user) || "";
   sshForm.password.value = "";
-  sshForm.key.value = (prefill && prefill.private_key) || "";
+  sshForm.key.value = (prefill && prefill.key_path) || "";
   sshForm.passphrase.value = "";
   sshDialog.classList.remove("hidden");
   sshForm.host.focus();
@@ -433,61 +434,72 @@ $("btn-ssh-connect").addEventListener("click", () => {
     return;
   }
   closeSshDialog();
-  connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs, useAgent, remember });
+  const savedId = dialogSessionId;
+  connectSsh({ host, port, username, password, keyPath, passphrase, timeoutSecs, useAgent, remember }).then((tab) => {
+    if (savedId && tab && tab.connected) invoke("session_touch", { id: savedId }).catch(() => {});
+  });
 });
 
 /* ------------------------------------------------------------------ */
-/* Import sessions (MobaXterm .ini / .mxtsessions)                     */
+/* Saved sessions (sessions.json via pxterm-store) and MobaXterm import  */
 /* ------------------------------------------------------------------ */
+
+let savedSessions = [];
+// The saved session the SSH dialog was opened from, if any (for «Recent»).
+let dialogSessionId = null;
+
+async function loadSessions() {
+  try {
+    savedSessions = await invoke("sessions_list");
+  } catch (err) {
+    savedSessions = [];
+    setStatus(`${err}`);
+  }
+  renderSessionTree(savedSessions);
+}
 
 $("btn-import").addEventListener("click", async () => {
-  const path = prompt(
-    "Path to MobaXterm sessions file (.ini / .mxtsessions):",
-    ""
-  );
+  const path = prompt("Path to MobaXterm sessions file (.ini / .mxtsessions):", "");
   if (!path) return;
   const master = prompt("Master password (leave empty if none):", "");
-
-  let result;
+  const savePasswords = window.confirm(
+    "Save the SSH passwords found in this file to the system keychain?\n\n" +
+      "They are never written to PXterm's own files. Cancel imports the sessions only."
+  );
+  let r;
   try {
-    const args = { path };
-    if (master) args.master_password = master;
-    result = await invoke("import_sessions", args);
+    r = await invoke("sessions_import", { path, master_password: master || null, save_passwords: savePasswords });
   } catch (err) {
-    setStatus(`import_sessions failed: ${err}`);
+    setStatus(`Import failed: ${err}`);
     return;
   }
-  renderSessionTree(result);
-  const count = (result.sessions || []).length;
-  setStatus(`Imported ${count} sessions`);
+  await loadSessions();
+  let msg = `Imported ${r.added} session(s), ${r.skipped} already there`;
+  if (savePasswords) msg += `; ${r.passwords_saved} password(s) saved to the keychain`;
+  if (r.passwords_not_decrypted) msg += `, ${r.passwords_not_decrypted} could not be decrypted`;
+  setStatus(msg);
 });
 
-function renderSessionTree(result) {
+function renderSessionTree(sessions) {
   sessionTree.innerHTML = "";
-  const sessions = result.sessions || [];
   if (sessions.length === 0) {
-    sessionTree.innerHTML = '<div class="tree-empty">No sessions found.</div>';
+    sessionTree.innerHTML = '<div class="tree-empty">No saved sessions. Import from MobaXterm or press New SSH.</div>';
     return;
   }
-
-  // Group sessions by folder ("Servers\\Web" -> nested folders).
   const root = { children: {}, sessions: [] };
   for (const s of sessions) {
-    const parts = s.folder ? s.folder.split("\\").filter(Boolean) : [];
     let node = root;
-    for (const p of parts) {
+    for (const p of (s.folder || "").split("/").filter(Boolean)) {
       if (!node.children[p]) node.children[p] = { children: {}, sessions: [] };
       node = node.children[p];
     }
     node.sessions.push(s);
   }
-
   buildFolder(sessionTree, root);
 }
 
 function buildFolder(containerEl, node) {
-  const folderNames = Object.keys(node.children).sort();
-  for (const name of folderNames) {
+  for (const name of Object.keys(node.children).sort()) {
     const folderEl = document.createElement("div");
     folderEl.className = "tree-folder";
     const nameEl = document.createElement("div");
@@ -497,23 +509,28 @@ function buildFolder(containerEl, node) {
     containerEl.appendChild(folderEl);
     buildFolder(folderEl, node.children[name]);
   }
-  const sorted = [...node.sessions].sort((a, b) => a.name.localeCompare(b.name));
-  for (const s of sorted) {
+  for (const s of [...node.sessions].sort((a, b) => a.name.localeCompare(b.name))) {
     const el = document.createElement("div");
     el.className = "tree-session";
-    el.title = `${s.name} (${s.type})`;
+    el.dataset.id = s.id;
+    el.title = `${s.name} (${s.kind})`;
     const typeLabel = document.createElement("span");
     typeLabel.className = "stype";
-    typeLabel.textContent = `[${s.type || "?"}] `;
+    typeLabel.textContent = `[${s.kind}] `;
     el.appendChild(typeLabel);
     el.appendChild(document.createTextNode(s.name));
     el.addEventListener("click", () => {
-      // Autofill SSH form; password stays empty (encrypted) — manual entry.
+      if (s.kind !== "ssh" && s.kind !== "sftp") {
+        setStatus(`${s.name}: ${s.kind} sessions cannot be opened in PXterm yet`);
+        return;
+      }
       openSshDialog(s);
     });
     containerEl.appendChild(el);
   }
 }
+
+loadSessions();
 
 /* ------------------------------------------------------------------ */
 /* SFTP panel                                                          */

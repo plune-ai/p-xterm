@@ -19,3 +19,4 @@ base64 = "0.22"
 pxterm-import = { path = "../../crates/pxterm-import" }
 pxterm-secrets = { path = "../../crates/pxterm-secrets" }
 pxterm-ssh = { path = "../../crates/pxterm-ssh" }
+pxterm-store = { path = "../../crates/pxterm-store" }

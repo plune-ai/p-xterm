@@ -3,17 +3,37 @@ mod sftp;
 mod ssh;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+
+use tauri::{AppHandle, Manager};
 
 pub struct AppState {
     pub sessions: Arc<Mutex<HashMap<String, Arc<pxterm_ssh::Session>>>>,
+    /// Saved sessions; `Err` keeps the reason (e.g. another window holds the file).
+    pub store: Mutex<Result<pxterm_store::Store, String>>,
+}
+
+/// Where PXterm keeps sessions.json and known_hosts. `PXTERM_CONFIG_DIR`
+/// overrides it, so tests never touch the user's own files.
+pub fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(dir) = std::env::var_os("PXTERM_CONFIG_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+    app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
-        .manage(AppState {
-            sessions: Arc::new(Mutex::new(HashMap::new())),
+        .setup(|app| {
+            let store = config_dir(app.handle())
+                .and_then(|d| pxterm_store::Store::open(d.join("sessions.json")).map_err(|e| e.to_string()));
+            app.manage(AppState {
+                sessions: Arc::new(Mutex::new(HashMap::new())),
+                store: Mutex::new(store),
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             ssh::ssh_connect,
@@ -24,7 +44,9 @@ fn main() {
             sftp::sftp_list,
             sftp::sftp_download,
             sftp::sftp_upload,
-            import::import_sessions,
+            import::sessions_list,
+            import::sessions_import,
+            import::session_touch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PXterm POC");

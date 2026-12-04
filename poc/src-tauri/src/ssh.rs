@@ -7,7 +7,7 @@ use base64::Engine;
 use pxterm_ssh::{Auth, ConnectConfig, ConnectError, Event, Session};
 use serde::Deserialize;
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::AppState;
 
@@ -101,10 +101,8 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     } else {
         return Err(json!({"kind": "error", "message": "enter a password, pick a key, or use the SSH agent"}).to_string());
     };
-    let known_hosts = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| json!({"kind": "error", "message": e.to_string()}).to_string())?
+    let known_hosts = crate::config_dir(&app)
+        .map_err(|e| json!({"kind": "error", "message": e}).to_string())?
         .join("known_hosts");
 
     let (session, mut events) = pxterm_ssh::connect(ConnectConfig {
