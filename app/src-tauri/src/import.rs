@@ -100,6 +100,37 @@ pub fn sessions_import_putty(state: State<'_, AppState>) -> Result<serde_json::V
     }
 }
 
+/// Hosts of `~/.ssh/config` (or `PXTERM_SSH_CONFIG`) as suggestions; `exists` marks
+/// those already saved (same folder and name), which an import would skip.
+#[tauri::command(rename_all = "snake_case")]
+pub fn ssh_config_suggestions(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    let path = std::env::var_os("PXTERM_SSH_CONFIG")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(&home).join(".ssh").join("config"));
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    let found = pxterm_store::ssh_config::sessions(&text, &home);
+    with_store(&state, |s| {
+        Ok(found
+            .into_iter()
+            .map(|c| {
+                let exists = s.sessions().iter().any(|e| e.folder == c.folder && e.name == c.name);
+                json!({ "session": c, "exists": exists })
+            })
+            .collect())
+    })
+}
+
+/// Add the suggestions the user picked.
+#[tauri::command(rename_all = "snake_case")]
+pub fn sessions_add(state: State<'_, AppState>, sessions: Vec<Session>) -> Result<serde_json::Value, String> {
+    add(&state, sessions)
+}
+
 fn add(state: &State<'_, AppState>, sessions: Vec<Session>) -> Result<serde_json::Value, String> {
     let (added, skipped) = with_store(state, |s| s.add_imported(sessions))?;
     Ok(json!({ "added": added, "skipped": skipped, "passwords_saved": 0, "passwords_not_decrypted": 0 }))

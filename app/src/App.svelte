@@ -3,6 +3,7 @@
   // sessions sidebar, tabs with the terminal, a right dock, status bar.
   import Rail from "./components/Rail.svelte";
   import MasterDialog from "./components/MasterDialog.svelte";
+  import SshConfigDialog from "./components/SshConfigDialog.svelte";
   import SessionsPanel from "./components/SessionsPanel.svelte";
   import SftpPanel from "./components/SftpPanel.svelte";
   import SshDialog from "./components/SshDialog.svelte";
@@ -53,6 +54,10 @@
   {#if sftpOpen}<SftpPanel />{/if}
   <StatusBar />
 </div>
+
+{#if sessions.suggestions}
+  <SshConfigDialog found={sessions.suggestions} />
+{/if}
 
 {#if master.dialog}
   <MasterDialog mode={master.dialog.mode} done={master.dialog.done} />

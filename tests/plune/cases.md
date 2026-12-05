@@ -175,6 +175,18 @@ spec: crates/pxterm-ssh/tests/live_sshd.rs
 
 PPK v3 (ed25519), PPK v3 with a passphrase and PPK v2 (RSA) log in to the test sshd as they are, without conversion. Keys come from `tools/test-sshd/up.sh`.
 
+<!-- test
+id: 3dda4dd6-645a-4258-8320-224708cc232f
+updatedAt: 2026-12-05T18:24:49.009Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## import hosts from ~/.ssh/config with suggestions @import @sshconfig
+
+Import button, type `ssh`: a dialog lists the hosts of the config (fixture `app/e2e/fixtures/ssh_config` via `PXTERM_SSH_CONFIG`); patterns and `github.com` are not offered. Unticking one host adds only the other, into folder `SSH config` with user, host and port. Opened again, the saved host is greyed and unticked.
+
 <!-- suite
 id: 027d2899-570f-415d-afbe-d428ae004a2d
 updatedAt: 2026-12-04T21:41:16.683Z

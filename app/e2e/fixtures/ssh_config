@@ -1,0 +1,17 @@
+Host cfg-web
+    HostName 192.0.2.40
+    User deploy
+    Port 2201
+    IdentityFile ~/.ssh/id_web
+
+Host cfg-bastion
+    HostName bastion.example.net
+
+Host github.com
+    User git
+
+Host *.internal
+    User ops
+
+Host *
+    User fallback

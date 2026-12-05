@@ -52,6 +52,8 @@ fn main() {
             import::sessions_list,
             import::sessions_import,
             import::sessions_import_putty,
+            import::ssh_config_suggestions,
+            import::sessions_add,
             import::session_touch,
             import::session_edit,
             import::session_duplicate,

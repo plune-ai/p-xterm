@@ -4,7 +4,7 @@
   "sessions_title": "Сесії",
   "sessions_empty": "Збережених сесій немає. Імпортуйте з MobaXterm або натисніть «Нова SSH-сесія».",
   "sessions_import": "Імпорт сесій",
-  "sessions_import_hint": "MobaXterm (.ini, .mxtsessions), mRemoteNG (.xml, .csv), CSV, PuTTY",
+  "sessions_import_hint": "MobaXterm (.ini, .mxtsessions), mRemoteNG (.xml, .csv), CSV, PuTTY, ~/.ssh/config",
   "session_cannot_open": "{name}: сесії типу {kind} PXterm поки не відкриває",
   "new_ssh": "Нова SSH-сесія",
   "new_ssh_hint": "Підключитися до хоста паролем, ключем або через SSH-агент",
@@ -49,7 +49,7 @@
   "key_read_failed": "Не вдалося прочитати файл ключа: {error}",
   "trust_unknown": "Перше підключення до {target}.\n\nКлюч сервера: {algorithm}\n{fingerprint}\n\nЗвірте цей відбиток з адміністратором сервера. Довіряти й підключитися?",
   "trust_changed": "УВАГА: КЛЮЧ ХОСТА {target} ЗМІНИВСЯ.\n\nХтось може перехоплювати з'єднання (man-in-the-middle). Або сервер перевстановили.\n\nНовий ключ: {algorithm}\n{fingerprint}\n\nЗамінити збережений ключ і підключитися? Натисніть «Скасувати», якщо не знаєте, чому він змінився.",
-  "import_path": "Шлях до файлу сесій: MobaXterm .ini / .mxtsessions, mRemoteNG .xml або .csv.\nВведіть putty, щоб імпортувати сесії PuTTY з цього комп'ютера.",
+  "import_path": "Шлях до файлу сесій: MobaXterm .ini / .mxtsessions, mRemoteNG .xml або .csv.\nВведіть putty для сесій PuTTY з цього комп'ютера або ssh для ~/.ssh/config.",
   "import_master": "Майстер-пароль (порожньо, якщо немає):",
   "import_save_passwords": "Зберегти SSH-паролі з цього файлу в системному сховищі?\n\nУ власні файли PXterm вони не пишуться ніколи. «Скасувати» імпортує лише сесії.",
   "import_failed": "Імпорт не вдався: {error}",
@@ -110,5 +110,10 @@
   "master_enabled": "Майстер-пароль увімкнено; зашифровано збережених секретів: {count}",
   "master_disabled": "Майстер-пароль вимкнено; розшифровано збережених секретів: {count}",
   "master_unlocked": "Розблоковано",
-  "master_locked_status": "Заблоковано: для збережених паролів потрібен майстер-пароль"
+  "master_locked_status": "Заблоковано: для збережених паролів потрібен майстер-пароль",
+  "ssh_config_title": "Імпорт з ~/.ssh/config",
+  "ssh_config_hint": "Шаблони і git-хости пропущено. Уже збережені хости неактивні.",
+  "ssh_config_add": "Додати {count}",
+  "ssh_config_none": "У ~/.ssh/config немає хостів для імпорту",
+  "ssh_config_exists": "уже збережено"
 }
