@@ -1,0 +1,23 @@
+// Icons of the design set (design system: Lucide, 16 px, stroke 2).
+export { default as IconTerminal } from "@lucide/svelte/icons/terminal";
+export { default as IconSquareTerminal } from "@lucide/svelte/icons/square-terminal";
+export { default as IconFolder } from "@lucide/svelte/icons/folder";
+export { default as IconFolderOpen } from "@lucide/svelte/icons/folder-open";
+export { default as IconMonitor } from "@lucide/svelte/icons/monitor";
+export { default as IconPlug } from "@lucide/svelte/icons/plug";
+export { default as IconUnplug } from "@lucide/svelte/icons/unplug";
+export { default as IconGlobe } from "@lucide/svelte/icons/globe";
+export { default as IconServer } from "@lucide/svelte/icons/server";
+export { default as IconDownload } from "@lucide/svelte/icons/download";
+export { default as IconUpload } from "@lucide/svelte/icons/upload";
+export { default as IconPlus } from "@lucide/svelte/icons/plus";
+export { default as IconSend } from "@lucide/svelte/icons/send";
+export { default as IconSettings } from "@lucide/svelte/icons/settings";
+export { default as IconX } from "@lucide/svelte/icons/x";
+export { default as IconChevronRight } from "@lucide/svelte/icons/chevron-right";
+export { default as IconChevronDown } from "@lucide/svelte/icons/chevron-down";
+export { default as IconCircleCheck } from "@lucide/svelte/icons/circle-check";
+export { default as IconCircleX } from "@lucide/svelte/icons/circle-x";
+export { default as IconRefresh } from "@lucide/svelte/icons/refresh-cw";
+export { default as IconInbox } from "@lucide/svelte/icons/inbox";
+export { default as IconFileText } from "@lucide/svelte/icons/file-text";

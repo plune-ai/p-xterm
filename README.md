@@ -10,14 +10,15 @@ Early development. What exists today:
 | Path | What |
 |---|---|
 | `crates/pxterm-import` | Importer for MobaXterm sessions (`MobaXterm.ini`, `.mxtsessions`), including stored-password decryption. CLI + library, JSON and `ssh_config` output. |
-| `poc/` | Proof of concept: Tauri 2 + xterm.js + russh — SSH tabs, SFTP panel, MobaXterm import, broadcast input. |
+| `crates/pxterm-ssh`, `pxterm-secrets`, `pxterm-store` | SSH core (russh, known_hosts, agent), OS keychain, saved sessions file. |
+| `app/` | Desktop app: Tauri 2 + Svelte 5 + xterm.js. SSH tabs, SFTP panel, saved sessions, MobaXterm import, MultiExec. UI notes: [docs/ui.md](docs/ui.md). |
 | `tools/test-sshd/` | Disposable OpenSSH server in Docker for local and CI tests. |
 
 ## Build
 
 ```sh
-cargo test --workspace --exclude pxterm-poc     # core crates
-cd poc && npm ci && npm run tauri dev            # desktop POC
+cargo test --workspace --exclude pxterm-app     # core crates
+cd app && npm ci && npm run tauri dev            # desktop app
 ```
 
 ## Security

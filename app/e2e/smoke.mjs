@@ -1,8 +1,8 @@
-// End-to-end smoke of the POC window against tools/test-sshd (Windows: WebView2 over CDP).
+// End-to-end smoke of the app window against tools/test-sshd (Windows: WebView2 over CDP).
 //
 //   bash tools/test-sshd/up.sh
-//   cargo build -p pxterm-poc
-//   cd poc && node e2e/smoke.mjs
+//   cargo build -p pxterm-app
+//   cd app && node e2e/smoke.mjs
 //
 // A scenario is named by the Plune case it checks (tests/plune/cases.md). The run writes
 // e2e/results/junit.xml with one test per case, tagged `@P<case id>`, for `plune run import`.
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const EXE = join(ROOT, "target/debug/pxterm-poc.exe");
+const EXE = join(ROOT, "target/debug/pxterm-app.exe");
 const CDP_PORT = 9333;
 const HOST = "127.0.0.1";
 const PORT = 2222;
@@ -67,13 +67,13 @@ function writeJunit() {
     const body = failed.length
       ? `<failure message="${xml(failed.map((r) => `${r.name}: ${r.message}`).join("; "))}"/>`
       : "";
-    return `  <testcase classname="poc.e2e.smoke" name="${xml(id ? `${title} @P${id}` : title)}" time="${time}">${body}</testcase>`;
+    return `  <testcase classname="app.e2e.smoke" name="${xml(id ? `${title} @P${id}` : title)}" time="${time}">${body}</testcase>`;
   });
   const failures = cases.filter((c) => c.includes("<failure")).length;
-  mkdirSync(join(ROOT, "poc/e2e/results"), { recursive: true });
+  mkdirSync(join(ROOT, "app/e2e/results"), { recursive: true });
   writeFileSync(
-    join(ROOT, "poc/e2e/results/junit.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="pxterm-poc-e2e" tests="${cases.length}" failures="${failures}">\n${cases.join("\n")}\n</testsuite>\n`,
+    join(ROOT, "app/e2e/results/junit.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="pxterm-app-e2e" tests="${cases.length}" failures="${failures}">\n${cases.join("\n")}\n</testsuite>\n`,
   );
 }
 
@@ -91,7 +91,7 @@ async function waitFor(fn, what, ms = 10000) {
 
 rmSync(CONFIG_DIR, { recursive: true, force: true }); // fresh: no sessions, no known hosts
 
-const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "poc"), shell: true });
+const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "app"), shell: true });
 const app = spawn(EXE, [], {
   env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR },
 });
@@ -241,14 +241,14 @@ try {
     await waitFor(async () => PROMPT.test(await activeText()), "prompt in tab 1");
     await openSsh({ password: "tester-pass" });
     await waitFor(async () => (await page.$$(".tab")).length === 2 && PROMPT.test(await activeText()), "prompt in tab 2");
-    await page.check("#broadcast-checkbox");
+    await page.click("#btn-broadcast");
     await type("echo both-$((2+3))\r");
     // xterm pauses rendering of hidden tabs, so look at each tab the way a user would: open it.
     for (const [i, tabEl] of (await page.$$(".tab-label")).entries()) {
       await tabEl.click();
       await waitFor(async () => (await activeText()).includes("both-5"), `output in tab ${i + 1}`);
     }
-    await page.uncheck("#broadcast-checkbox");
+    await page.click("#btn-broadcast");
     await closeAllTabs();
   });
 

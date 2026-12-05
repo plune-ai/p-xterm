@@ -46,8 +46,8 @@ jobs:
           PXTERM_TEST_SSHD: 127.0.0.1:2222
           PXTERM_TEST_AGENT: "1"
 
-  poc:
-    name: poc (windows)
+  app:
+    name: app (windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,9 +59,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: poc/package-lock.json
+          cache-dependency-path: app/package-lock.json
       - run: npm ci
-        working-directory: poc
+        working-directory: app
+      - run: npm run check
+        working-directory: app
       - run: npm run build
-        working-directory: poc
-      - run: cargo clippy -p pxterm-poc -- -D warnings
+        working-directory: app
+      - run: cargo clippy -p pxterm-app -- -D warnings

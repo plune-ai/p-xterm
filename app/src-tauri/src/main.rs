@@ -49,5 +49,5 @@ fn main() {
             import::session_touch,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running PXterm POC");
+        .expect("error while running PXterm");
 }
