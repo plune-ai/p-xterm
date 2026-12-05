@@ -21,3 +21,5 @@ export { default as IconCircleX } from "@lucide/svelte/icons/circle-x";
 export { default as IconRefresh } from "@lucide/svelte/icons/refresh-cw";
 export { default as IconInbox } from "@lucide/svelte/icons/inbox";
 export { default as IconFileText } from "@lucide/svelte/icons/file-text";
+export { default as IconSearch } from "@lucide/svelte/icons/search";
+export { default as IconStar } from "@lucide/svelte/icons/star";

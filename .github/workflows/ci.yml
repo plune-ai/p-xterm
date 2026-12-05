@@ -64,6 +64,8 @@ jobs:
         working-directory: app
       - run: npm run check
         working-directory: app
+      - run: npm test
+        working-directory: app
       - run: npm run build
         working-directory: app
       - run: cargo clippy -p pxterm-app -- -D warnings

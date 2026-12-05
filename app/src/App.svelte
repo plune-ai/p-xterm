@@ -29,7 +29,7 @@
   async function connect(req: ConnectRequest, savedId: string | null) {
     dialog = null;
     const tab = await tabs.connect(req);
-    if (savedId && tab.connected) ipc.sessionTouch(savedId).catch(() => {});
+    if (savedId && tab.connected) ipc.sessionTouch(savedId).then(() => sessions.load(), () => {});
   }
 
   sessions.load();

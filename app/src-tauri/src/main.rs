@@ -47,6 +47,10 @@ fn main() {
             import::sessions_list,
             import::sessions_import,
             import::session_touch,
+            import::session_edit,
+            import::session_duplicate,
+            import::session_delete,
+            import::session_restore,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PXterm");

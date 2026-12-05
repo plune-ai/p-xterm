@@ -463,7 +463,7 @@ updatedAt: 2026-12-04T21:41:16.683Z
 
 <!-- test
 id: c86606df-1fac-432d-a069-5c4a34a4ac35
-updatedAt: 2026-12-04T22:54:35.031Z
+updatedAt: 2026-12-05T12:08:58.142Z
 type: manual
 priority: normal
 state: active
@@ -478,3 +478,71 @@ state: active
   *Expected*: both tabs show `echo both` and its output once
 * Disable Broadcast and type in one tab
   *Expected*: only that tab receives input
+
+<!-- suite
+id: 056c917c-9197-4a39-b129-ec71c143e581
+updatedAt: 2026-12-05T12:08:58.073Z
+-->
+# PXterm > Sessions > Tree
+
+Operations on saved sessions in the sidebar (WBS 4.2.4). The tree starts from the five sessions of `crates/pxterm-import/tests/fixtures/reference.mxtsessions`; every change must reach `sessions.json` in the config folder. Automated in `app/e2e/smoke.mjs`.
+
+<!-- test
+id: 317c0663-bb05-494c-ad6f-ea4ab811fa98
+updatedAt: 2026-12-05T12:08:58.226Z
+type: automated
+priority: high
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## rename a saved session in the tree @sessions @tree
+
+Right-click a session, choose Rename, type a new name and press Enter: the row shows the new name and `sessions.json` holds it.
+
+<!-- test
+id: 786c59d1-33b5-4069-8c57-74863cc0aa77
+updatedAt: 2026-12-05T12:08:58.268Z
+type: automated
+priority: high
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## delete a saved session and undo it @sessions @tree
+
+Duplicate a session, select the copy and press Delete: the row and its entry in `sessions.json` are gone and a «Deleted» bar with Undo shows for 10 s. Undo brings the copy back in the tree and in `sessions.json`.
+
+<!-- test
+id: a83f38e2-0756-48bb-b77a-2a1283e17338
+updatedAt: 2026-12-05T12:08:58.301Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## pin a session to the top of the tree @sessions @tree
+
+Context menu → Pin: a Pinned group appears at the top with that session, and its row in the folder shows a star.
+
+<!-- test
+id: ad24219c-b094-4d07-af67-2f69b1cdc5b1
+updatedAt: 2026-12-05T12:08:58.333Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## search filters the session tree @sessions @tree @search
+
+The search button opens a filter; `sftp` leaves only the matching session with its folders open. Escape closes the search and the full tree is back.
+
+<!-- test
+id: 791887ef-ef33-4e46-8d12-e07ac7f33ad7
+updatedAt: 2026-12-05T12:08:58.364Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## drag a session into a folder @sessions @tree
+
+Drag a row onto another folder's header: the header is highlighted, the rows do not shift under the pointer, and after release the session sits in that folder in the tree and in `sessions.json`.

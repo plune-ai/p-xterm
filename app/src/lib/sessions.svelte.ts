@@ -1,10 +1,15 @@
-// Saved sessions from sessions.json (pxterm-store) and the MobaXterm import.
+// Saved sessions from sessions.json (pxterm-store), their edits and the MobaXterm import.
 import { ipc, type Session } from "./ipc";
 import { setStatus } from "./status.svelte";
 import { m } from "../paraglide/messages.js";
 
+const UNDO_MS = 10_000;
+
 class Sessions {
   list = $state<Session[]>([]);
+  /** The last deleted session while it can still be brought back. */
+  undo = $state<Session | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | undefined;
 
   async load() {
     try {
@@ -13,6 +18,41 @@ class Sessions {
       this.list = [];
       setStatus(String(err));
     }
+  }
+
+  private async run<T>(action: () => Promise<T>): Promise<T | undefined> {
+    try {
+      const result = await action();
+      await this.load();
+      return result;
+    } catch (err) {
+      setStatus(String(err));
+      return undefined;
+    }
+  }
+
+  edit(id: string, patch: { name?: string; folder?: string; pinned?: boolean }) {
+    return this.run(() => ipc.sessionEdit(id, patch));
+  }
+
+  duplicate(id: string) {
+    return this.run(() => ipc.sessionDuplicate(id));
+  }
+
+  async remove(id: string) {
+    const removed = await this.run(() => ipc.sessionDelete(id));
+    if (!removed) return;
+    this.undo = removed;
+    clearTimeout(this.undoTimer);
+    this.undoTimer = setTimeout(() => (this.undo = null), UNDO_MS);
+  }
+
+  async restore() {
+    const s = this.undo;
+    if (!s) return;
+    this.undo = null;
+    clearTimeout(this.undoTimer);
+    await this.run(() => ipc.sessionRestore(s));
   }
 
   async importMobaxterm() {
