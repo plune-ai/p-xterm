@@ -93,6 +93,7 @@ export const ipc = {
   sessionsList: () => invoke<Session[]>("sessions_list"),
   sessionsImport: (path: string, master_password: string | null, save_passwords: boolean) =>
     invoke<ImportResult>("sessions_import", { path, master_password, save_passwords }),
+  sessionsImportPutty: () => invoke<ImportResult>("sessions_import_putty"),
   sessionTouch: (id: string) => invoke<void>("session_touch", { id }),
   sessionEdit: (id: string, patch: { name?: string; folder?: string; pinned?: boolean }) =>
     invoke<Session>("session_edit", { id, name: patch.name ?? null, folder: patch.folder ?? null, pinned: patch.pinned ?? null }),

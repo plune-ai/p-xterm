@@ -3682,8 +3682,10 @@ name = "pxterm-store"
 version = "0.1.0"
 dependencies = [
  "pxterm-import",
+ "quick-xml",
  "serde",
  "serde_json",
+ "winreg",
 ]
 
 [[package]]

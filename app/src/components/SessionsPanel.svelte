@@ -172,7 +172,7 @@
       <IconButton id="btn-search" label={m.search()} hint={m.search_hint()} pressed={searchOpen} onclick={toggleSearch}>
         <IconSearch size={16} />
       </IconButton>
-      <IconButton id="btn-import" label={m.sessions_import()} hint={m.sessions_import_hint()} onclick={() => sessions.importMobaxterm()}>
+      <IconButton id="btn-import" label={m.sessions_import()} hint={m.sessions_import_hint()} onclick={() => sessions.importSessions()}>
         <IconDownload size={16} />
       </IconButton>
     </span>

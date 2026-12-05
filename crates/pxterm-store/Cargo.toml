@@ -2,13 +2,17 @@
 name = "pxterm-store"
 version = "0.1.0"
 edition = "2024"
-description = "PXterm saved sessions: versioned JSON file, atomic writes, single-writer lock, MobaXterm import"
+description = "PXterm saved sessions: versioned JSON file, atomic writes, single-writer lock; MobaXterm, PuTTY, mRemoteNG and CSV import"
 license = "Apache-2.0"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 pxterm-import = { path = "../pxterm-import" }
+quick-xml = "0.42"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [dev-dependencies]
 serde_json = "1"

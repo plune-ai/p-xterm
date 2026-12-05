@@ -1,4 +1,4 @@
-//! Saved sessions (pxterm-store) and MobaXterm import into them.
+//! Saved sessions (pxterm-store) and imports into them: MobaXterm, mRemoteNG, CSV, PuTTY.
 
 use std::path::Path;
 
@@ -24,8 +24,9 @@ pub fn sessions_list(state: State<'_, AppState>) -> Result<Vec<Session>, String>
     with_store(&state, |s| Ok(s.sessions().to_vec()))
 }
 
-/// Import a MobaXterm file into the saved sessions. With `save_passwords`, the
-/// decrypted SSH passwords go to the OS credential store (never to the file).
+/// Import a sessions file: `.xml` = mRemoteNG, `.csv` = mRemoteNG export or a plain
+/// CSV, anything else = MobaXterm. With `save_passwords`, decrypted MobaXterm SSH
+/// passwords go to the OS credential store (never to the file).
 #[tauri::command(rename_all = "snake_case")]
 pub fn sessions_import(
     state: State<'_, AppState>,
@@ -33,6 +34,18 @@ pub fn sessions_import(
     master_password: Option<String>,
     save_passwords: bool,
 ) -> Result<serde_json::Value, String> {
+    let ext = Path::new(&path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    if let Some(ext @ ("xml" | "csv")) = ext.as_deref() {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("import failed: {e}"))?;
+        let parsed = if ext == "xml" {
+            pxterm_store::mremoteng::from_xml(&text)
+        } else {
+            pxterm_store::mremoteng::from_csv(&text)
+        };
+        let sessions = parsed.map_err(|e| format!("import failed: {e}"))?;
+        return add(&state, sessions);
+    }
+
     let result = pxterm_import::convert::import_mobaxterm(
         Path::new(&path),
         master_password.as_deref().filter(|p| !p.is_empty()),
@@ -64,6 +77,26 @@ pub fn sessions_import(
         "passwords_saved": saved,
         "passwords_not_decrypted": undecrypted,
     }))
+}
+
+/// PuTTY sessions of this Windows user (registry), into the «PuTTY» folder.
+#[tauri::command(rename_all = "snake_case")]
+pub fn sessions_import_putty(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    #[cfg(windows)]
+    {
+        let sessions = pxterm_store::putty::from_registry().map_err(|e| format!("import failed: {e}"))?;
+        add(&state, sessions)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        Err("PuTTY sessions are read from the Windows registry; on this system export them to CSV".into())
+    }
+}
+
+fn add(state: &State<'_, AppState>, sessions: Vec<Session>) -> Result<serde_json::Value, String> {
+    let (added, skipped) = with_store(state, |s| s.add_imported(sessions))?;
+    Ok(json!({ "added": added, "skipped": skipped, "passwords_saved": 0, "passwords_not_decrypted": 0 }))
 }
 
 #[tauri::command(rename_all = "snake_case")]

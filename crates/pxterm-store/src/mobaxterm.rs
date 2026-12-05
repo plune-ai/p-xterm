@@ -47,12 +47,13 @@ pub fn ssh_password_target(id: &str) -> Option<(String, String, u16)> {
     (!user.is_empty() && !host.is_empty()).then(|| (user.to_string(), host.to_string(), port))
 }
 
-/// Secrets never go into the sessions file: drop every `password` field
-/// (MobaXterm keeps one for the SFTP proxy) from the kept record.
-fn strip_secrets(v: &mut serde_json::Value) {
+/// Secrets never go into the sessions file: drop every field whose name ends in
+/// `password` (MobaXterm's SFTP proxy, PuTTY's `ProxyPassword`, mRemoteNG's
+/// `Password` and `RDGatewayPassword` …) from the kept record.
+pub(crate) fn strip_secrets(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::Object(map) => {
-            map.retain(|k, _| !k.eq_ignore_ascii_case("password"));
+            map.retain(|k, _| !k.to_ascii_lowercase().ends_with("password"));
             map.values_mut().for_each(strip_secrets);
         }
         serde_json::Value::Array(items) => items.iter_mut().for_each(strip_secrets),
@@ -80,11 +81,12 @@ mod tests {
             "host": "h",
             "edge_stored_passwords": true,
             "proxy": {"kind": "http", "password": "p1", "login": "l"},
-            "hops": [{"Password": "p2", "host": "g"}]
+            "hops": [{"Password": "p2", "host": "g"}],
+            "RDGatewayPassword": "p3"
         });
         super::strip_secrets(&mut v);
         let s = v.to_string();
-        assert!(!s.contains("p1") && !s.contains("p2"), "{s}");
+        assert!(!s.contains("p1") && !s.contains("p2") && !s.contains("p3"), "{s}");
         assert!(s.contains("edge_stored_passwords") && s.contains("\"login\""), "{s}");
     }
 }

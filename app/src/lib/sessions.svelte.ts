@@ -1,4 +1,4 @@
-// Saved sessions from sessions.json (pxterm-store), their edits and the MobaXterm import.
+// Saved sessions from sessions.json (pxterm-store), their edits and imports (MobaXterm, mRemoteNG, CSV, PuTTY).
 import { ipc, type Session } from "./ipc";
 import { setStatus } from "./status.svelte";
 import { m } from "../paraglide/messages.js";
@@ -55,13 +55,16 @@ class Sessions {
     await this.run(() => ipc.sessionRestore(s));
   }
 
-  async importMobaxterm() {
-    const path = window.prompt(m.import_path(), "");
+  async importSessions() {
+    const path = window.prompt(m.import_path(), "")?.trim();
     if (!path) return;
-    const master = window.prompt(m.import_master(), "");
-    const savePasswords = window.confirm(m.import_save_passwords());
+    const putty = path.toLowerCase() === "putty";
+    // Only MobaXterm files carry passwords PXterm can decrypt.
+    const mobaxterm = !putty && !/\.(xml|csv)$/i.test(path);
+    const master = mobaxterm ? window.prompt(m.import_master(), "") : null;
+    const savePasswords = mobaxterm && window.confirm(m.import_save_passwords());
     try {
-      const r = await ipc.sessionsImport(path, master || null, savePasswords);
+      const r = putty ? await ipc.sessionsImportPutty() : await ipc.sessionsImport(path, master || null, savePasswords);
       await this.load();
       let msg: string = m.import_done({ added: r.added, skipped: r.skipped });
       if (savePasswords) msg += m.import_passwords_saved({ count: r.passwords_saved });
