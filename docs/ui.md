@@ -21,3 +21,9 @@ The app in `app/` follows the PXterm design in Figma (pages Foundations, Compone
 - English is the base locale; Ukrainian ships too. The locale comes from the user's choice (Settings, rail) or falls back to English; the OS language is not guessed.
 - Switching the language reloads the window, which closes open terminals, so the app asks first.
 - Every user-visible string goes through `m.*`. Technical names (SSH, SFTP, host, port) are not translated.
+
+## Sessions sidebar
+
+- Tree logic (folders, search, Recent, Pinned) lives in `src/lib/tree.ts` without Svelte, with tests in `app/tests` (`npm test`). Filtering and rebuilding 500 sessions stays under 50 ms.
+- Rows: click opens the connect dialog; right-click, Shift+F10 or the context-menu key opens the menu (Connect, Rename F2, Duplicate, Pin, Delete Del). A delete can be undone for 10 s.
+- Dragging a row onto a folder header moves it; the zone at the bottom moves it to the top level. Dragging uses pointer events, not HTML5 drag and drop: on Windows HTML5 drag and drop needs the window's native file drop turned off (`dragDropEnabled: false`), and the SFTP panel will need native file drop for uploads.

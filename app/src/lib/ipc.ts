@@ -36,6 +36,8 @@ export interface Session {
   created: number;
   modified: number;
   last_used?: number | null;
+  /** Protocol settings and the original import record; kept as is. */
+  options?: Record<string, unknown>;
 }
 
 export interface ConnectArgs {
@@ -92,6 +94,11 @@ export const ipc = {
   sessionsImport: (path: string, master_password: string | null, save_passwords: boolean) =>
     invoke<ImportResult>("sessions_import", { path, master_password, save_passwords }),
   sessionTouch: (id: string) => invoke<void>("session_touch", { id }),
+  sessionEdit: (id: string, patch: { name?: string; folder?: string; pinned?: boolean }) =>
+    invoke<Session>("session_edit", { id, name: patch.name ?? null, folder: patch.folder ?? null, pinned: patch.pinned ?? null }),
+  sessionDuplicate: (id: string) => invoke<Session | null>("session_duplicate", { id }),
+  sessionDelete: (id: string) => invoke<Session | null>("session_delete", { id }),
+  sessionRestore: (session: Session) => invoke<void>("session_restore", { session }),
   sftpList: (session_id: string, path: string) => invoke<SftpEntry[]>("sftp_list", { session_id, path }),
   sftpDownload: (session_id: string, remote: string, local: string) =>
     invoke<void>("sftp_download", { session_id, remote, local }),

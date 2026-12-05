@@ -186,6 +186,71 @@ try {
     dialogs.length = 0; // the import prompts are not part of the trust scenarios below
   });
 
+  // Session tree operations on the five imported fixture sessions.
+  const row = (name) => `.tree-session[data-where="tree"][title^="${name} ("]`;
+  const savedSessions = () => JSON.parse(readFileSync(join(CONFIG_DIR, "sessions.json"), "utf8")).sessions;
+  const savedNames = () => savedSessions().map((s) => s.name);
+  const menuItem = (label) => `.menu [role="menuitem"]:has-text("${label}")`;
+  const center = (sel) =>
+    page.$eval(sel, (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x + 40, y: r.y + r.height / 2 };
+    });
+
+  await scenario("rename a saved session in the tree", async () => {
+    await page.click(row("Reference VNC"), { button: "right" });
+    await page.click(menuItem("Rename"));
+    await page.fill(".rename-input", "Lab VNC");
+    await page.press(".rename-input", "Enter");
+    await waitFor(async () => (await page.$(row("Lab VNC"))) !== null, "the renamed row");
+    if (!savedNames().includes("Lab VNC")) throw new Error(`not saved: ${savedNames()}`);
+  });
+
+  await scenario("delete a saved session and undo it", async () => {
+    await page.click(row("Lab VNC"), { button: "right" });
+    await page.click(menuItem("Duplicate"));
+    await waitFor(async () => (await page.$(row("Lab VNC (copy)"))) !== null, "the copy");
+    await page.focus(row("Lab VNC (copy)"));
+    await page.keyboard.press("Delete");
+    await waitFor(async () => (await page.$(row("Lab VNC (copy)"))) === null, "the copy gone");
+    if (savedNames().includes("Lab VNC (copy)")) throw new Error("deleted session is still in sessions.json");
+    await page.click("#btn-undo");
+    await waitFor(async () => (await page.$(row("Lab VNC (copy)"))) !== null, "the copy back after undo");
+    if (!savedNames().includes("Lab VNC (copy)")) throw new Error("undo did not restore sessions.json");
+  });
+
+  await scenario("pin a session to the top of the tree", async () => {
+    await page.click(row("Reference RDP"), { button: "right" });
+    await page.click(menuItem("Pin"));
+    await waitFor(
+      async () => (await page.$('.tree-session[data-where="@pinned"][title^="Reference RDP ("]')) !== null,
+      "Reference RDP under Pinned",
+    );
+  });
+
+  await scenario("search filters the session tree", async () => {
+    await page.click("#btn-search");
+    await page.fill("#session-filter", "sftp");
+    await waitFor(async () => (await page.$$('.tree-session[data-where="tree"]')).length === 1, "one match");
+    if (!(await page.$(row("Reference SFTP")))) throw new Error("the SFTP session is not the match");
+    await page.press("#session-filter", "Escape");
+    await waitFor(async () => (await page.$$('.tree-session[data-where="tree"]')).length === 6, "the full tree back");
+  });
+
+  await scenario("drag a session into a folder", async () => {
+    const from = await center(row("Lab VNC (copy)"));
+    const to = await center('[data-drop="Servers/Web"]');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, from.y + 10, { steps: 3 });
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.mouse.up();
+    await waitFor(
+      () => savedSessions().some((s) => s.name === "Lab VNC (copy)" && s.folder === "Servers/Web"),
+      "the copy saved under Servers/Web",
+    );
+  });
+
   await scenario("first connection asks to trust the host key", async () => {
     await openSsh({ password: "tester-pass" });
     await waitFor(() => dialogs.length > 0, "the trust dialog");
