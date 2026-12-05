@@ -2,8 +2,15 @@
 name = "pxterm-secrets"
 version = "0.1.0"
 edition = "2024"
-description = "PXterm secrets in the OS store: Windows Credential Manager, macOS Keychain, Secret Service"
+description = "PXterm secrets in the OS store: Windows Credential Manager, macOS Keychain, Secret Service; optional master password (Argon2id + AES-256-GCM)"
 license = "Apache-2.0"
 
 [dependencies]
 keyring = "4.2"
+aes-gcm = "0.11"
+argon2 = "0.6"
+base64 = "0.22"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"

@@ -2,6 +2,7 @@
   // Panel switcher. Only «Sessions» exists so far; the other panels of the
   // design (agents, tunnels, commands, history) land with their epics.
   import { IconServer, IconSettings } from "../lib/icons";
+  import { master } from "../lib/master.svelte";
   import { tabs } from "../lib/tabs.svelte";
   import { getLocale, locales, setLocale } from "../paraglide/runtime.js";
   import { m } from "../paraglide/messages.js";
@@ -35,6 +36,17 @@
             {LANGUAGE_NAMES[l] ?? l}
           </button>
         {/each}
+        <div class="overline menu-title">{m.master_section()}</div>
+        {#if !master.enabled}
+          <button id="menu-master-enable" class="menu-item" role="menuitem" onclick={() => ((menuOpen = false), master.ask("enable"))}>{m.master_menu_enable()}</button>
+        {:else}
+          {#if master.unlocked}
+            <button id="menu-master-lock" class="menu-item" role="menuitem" onclick={() => ((menuOpen = false), master.lock())}>{m.master_menu_lock()}</button>
+          {:else}
+            <button id="menu-master-unlock" class="menu-item" role="menuitem" onclick={() => ((menuOpen = false), master.ask("unlock"))}>{m.master_menu_unlock()}</button>
+          {/if}
+          <button id="menu-master-disable" class="menu-item" role="menuitem" onclick={() => ((menuOpen = false), master.ask("disable"))}>{m.master_menu_disable()}</button>
+        {/if}
       </div>
     {/if}
   </div>

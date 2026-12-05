@@ -1,4 +1,5 @@
 mod import;
+mod master;
 mod sftp;
 mod ssh;
 
@@ -12,6 +13,8 @@ pub struct AppState {
     pub sessions: Arc<Mutex<HashMap<String, Arc<pxterm_ssh::Session>>>>,
     /// Saved sessions; `Err` keeps the reason (e.g. another window holds the file).
     pub store: Mutex<Result<pxterm_store::Store, String>>,
+    /// The master password key while PXterm is unlocked (never on disk).
+    pub master: Mutex<Option<pxterm_secrets::MasterKey>>,
 }
 
 /// Where PXterm keeps sessions.json and known_hosts. `PXTERM_CONFIG_DIR`
@@ -32,7 +35,9 @@ fn main() {
             app.manage(AppState {
                 sessions: Arc::new(Mutex::new(HashMap::new())),
                 store: Mutex::new(store),
+                master: Mutex::new(None),
             });
+            master::watch_os_lock(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -52,6 +57,11 @@ fn main() {
             import::session_duplicate,
             import::session_delete,
             import::session_restore,
+            master::master_status,
+            master::master_enable,
+            master::master_unlock,
+            master::master_lock,
+            master::master_disable,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PXterm");

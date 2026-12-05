@@ -29,6 +29,7 @@ pub fn sessions_list(state: State<'_, AppState>) -> Result<Vec<Session>, String>
 /// passwords go to the OS credential store (never to the file).
 #[tauri::command(rename_all = "snake_case")]
 pub fn sessions_import(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     path: String,
     master_password: Option<String>,
@@ -57,13 +58,18 @@ pub fn sessions_import(
     let (added, skipped) = with_store(&state, |s| s.add_imported(pxterm_store::mobaxterm::sessions(&result)))?;
 
     let (mut saved, mut undecrypted) = (0, 0);
-    if save_passwords {
+    let key = if save_passwords {
+        Some(crate::master::key_for_write(&app, &state).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    if let Some(key) = key {
         for c in &result.credentials {
             let Some((user, host, port)) = pxterm_store::mobaxterm::ssh_password_target(&c.id) else { continue };
             match &c.password {
                 Some(pw) => {
                     let account = pxterm_secrets::account(&user, &host, port, "password");
-                    if pxterm_secrets::set(&account, pw).is_ok() {
+                    if pxterm_secrets::set(&account, pw, key.as_ref()).is_ok() {
                         saved += 1;
                     }
                 }
