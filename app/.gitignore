@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src-tauri/target/
+e2e/results/
+src/paraglide/
+project.inlang/cache/
+project.inlang/.gitignore

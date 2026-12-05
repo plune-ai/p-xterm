@@ -1,8 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PXterm POC",
+  "productName": "PXterm",
   "version": "0.1.0",
-  "mainBinaryName": "pxterm-poc",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,16 +11,18 @@
   "app": {
     "windows": [
       {
-        "title": "PXterm POC",
-        "width": 1280,
-        "height": 800
+        "title": "PXterm",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600
       }
     ],
     "security": {
       "csp": null
     }
   },
-  "identifier": "com.pxterm.poc",
+  "identifier": "com.pxterm.app",
   "bundle": {
     "active": false
   }

@@ -3630,21 +3630,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pxterm-import"
-version = "0.1.0"
-dependencies = [
- "aes 0.8.4",
- "anyhow",
- "base64 0.22.1",
- "clap",
- "encoding_rs",
- "serde",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "pxterm-poc"
+name = "pxterm-app"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
@@ -3659,6 +3645,20 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-fs",
  "tokio",
+]
+
+[[package]]
+name = "pxterm-import"
+version = "0.1.0"
+dependencies = [
+ "aes 0.8.4",
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "encoding_rs",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

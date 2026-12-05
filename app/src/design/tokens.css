@@ -1,0 +1,214 @@
+/* PXterm design tokens, generated from the design system tokens.json. Fonts come from @fontsource-variable. */
+:root, [data-theme="dark"] {
+  --bg-000: #05080e; /* Базове тло: полотно термінала, тло вікна застосунку, тло сторінок сайту. */
+  --bg-100: #090e17; /* Панелі: бічна панель сесій, рядок вкладок, рядок стану, чергові секції лендінгу. */
+  --bg-200: #0f1723; /* Підняті поверхні: картки, поля вводу, активний рядок списку, блоки коду на сайті. */
+  --bg-300: #172335; /* Hover і вибраний стан рядків та кнопок-привидів. Дрібний text-muted сюди не класти. */
+  --glass: rgba(255, 255, 255, 0.04); /* Напівпрозора поверхня поля пошуку у верхній панелі. */
+  --border: #1a2636; /* Декоративні роздільники між панелями та рядками, 1px. Не несе значення сам по собі. */
+  --border-strong: #6b809a; /* Межі контролів: поля вводу, чекбокси, кнопки з контуром. Щонайменше 3:1 на bg-000…bg-300. */
+  --border-glow: rgba(92, 200, 255, 0.32); /* Світла межа активного елемента: пункт рейки, знак застосунку. */
+  --text-primary: #e8f0f9; /* Основний текст і заголовки на bg-000…bg-300 та на всіх *-subtle. */
+  --text-secondary: #9fb2c8; /* Другорядний текст: описи, підписи, неактивні вкладки. На bg-000…bg-300. */
+  --text-muted: #7387a0; /* Приглушений текст: мітки часу, плейсхолдери, заголовки груп. Лише на bg-000…bg-200. */
+  --accent: #5cc8ff; /* Єдиний акцент: основна кнопка, посилання, активна вкладка, курсор. Як текст — на bg-000…bg-200 і accent-subtle. */
+  --accent-hover: #8fdbff; /* Hover і pressed для заливок та посилань кольору accent. */
+  --on-accent: #03131e; /* Текст та іконки на заливці accent і accent-hover. */
+  --accent-subtle: #0c2738; /* Тиха підкладка акценту: вибраний елемент, бейдж, інфо-банер. Текст на ній — accent або text-primary. */
+  --accent-glow: rgba(92, 200, 255, 0.45); /* Світіння акценту: активний пункт рейки, курсор, смуга прогресу, кнопка нової сесії. */
+  --focus-ring: var(--accent); /* Кільце фокуса: суцільне, 2px, з відступом 2px, на будь-якій поверхні bg-*. */
+  --success: #3ddc97; /* Стан «підключено / надіслано / OK»: крапка статусу, текст, іконка circle-check. Тло: bg-000, bg-100, bg-200. */
+  --success-subtle: #0b2a20; /* Підкладка бейджів і банерів успіху. Текст — success або text-primary. */
+  --warning: #f5b544; /* Стан «підключення / увага / таймаут близько»: текст, іконка triangle-alert. Тло: bg-000, bg-100, bg-200. */
+  --warning-subtle: #2d220c; /* Підкладка бейджів і банерів попередження. Текст — warning або text-primary. */
+  --danger: #ff6b74; /* Стан «помилка / розрив з'єднання / руйнівна дія»: текст, іконка circle-x. Тло: bg-000, bg-100, bg-200. Відрізняється від success ще й світлотою та іконкою. */
+  --danger-subtle: #33151a; /* Підкладка бейджів і банерів помилки. Текст — danger або text-primary. */
+  --ai: #a78bfa; /* Лише голос ШІ: іконка sparkles, мітка асистента, запропонована ним команда. Завжди разом з іконкою чи підписом. Тло: bg-000, bg-100, bg-200. */
+  --ai-subtle: #1d1a3b; /* Підкладка повідомлень і пропозицій ШІ. Текст — ai або text-primary. Плоска заливка, без градієнтів. */
+  --terminal-bg: var(--bg-000); /* Тло полотна термінала. */
+  --terminal-fg: #d6e2f0; /* Типовий колір тексту в терміналі на terminal-bg. */
+  --terminal-cursor: var(--accent); /* Курсор термінала: блок або риска. */
+  --terminal-selection: #143a55; /* Тло виділеного тексту в терміналі; текст лишається terminal-fg. */
+  --ansi-black: #33455c; /* ANSI 0 (black) на terminal-bg. У темній темі — лише як тло чи рамки псевдографіки: як текст нечитабельний (2.0:1). */
+  --ansi-red: #ff6b74; /* ANSI 1 (red) на terminal-bg. */
+  --ansi-green: #3ddc97; /* ANSI 2 (green) на terminal-bg. */
+  --ansi-yellow: #f5b544; /* ANSI 3 (yellow) на terminal-bg. */
+  --ansi-blue: #5ca8ff; /* ANSI 4 (blue) на terminal-bg. */
+  --ansi-magenta: #c792ea; /* ANSI 5 (magenta) на terminal-bg. */
+  --ansi-cyan: #5ce1e6; /* ANSI 6 (cyan) на terminal-bg. */
+  --ansi-white: #c8d5e4; /* ANSI 7 (white) на terminal-bg. */
+  --ansi-bright-black: #7387a0; /* ANSI 8 (bright black) на terminal-bg. */
+  --ansi-bright-red: #ff9299; /* ANSI 9 (bright red) на terminal-bg. */
+  --ansi-bright-green: #72ecb6; /* ANSI 10 (bright green) на terminal-bg. */
+  --ansi-bright-yellow: #ffd27a; /* ANSI 11 (bright yellow) на terminal-bg. */
+  --ansi-bright-blue: #8cc4ff; /* ANSI 12 (bright blue) на terminal-bg. */
+  --ansi-bright-magenta: #ddb3f5; /* ANSI 13 (bright magenta) на terminal-bg. */
+  --ansi-bright-cyan: #92f0f3; /* ANSI 14 (bright cyan) на terminal-bg. */
+  --ansi-bright-white: #f3f8fd; /* ANSI 15 (bright white) на terminal-bg. */
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.6); /* Меню, підказки, палітра команд. Завжди разом з рамкою border. */
+  --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.7); /* Діалоги та знімок вікна застосунку на лендінгу. */
+  --glow-accent: 0 0 16px rgba(92, 200, 255, 0.45); /* Світіння активного елемента. Лише на акцентних елементах, не на панелях. */
+}
+[data-theme="light"] {
+  --bg-000: #ffffff;
+  --bg-100: #f6f7f9;
+  --bg-200: #eef0f3;
+  --bg-300: #e3e6eb;
+  --glass: rgba(20, 24, 29, 0.03);
+  --border: #d9dde3;
+  --border-strong: #7a8391;
+  --border-glow: rgba(31, 102, 214, 0.35);
+  --text-primary: #14181d;
+  --text-secondary: #4a5361;
+  --text-muted: #5f6877;
+  --accent: #1f66d6;
+  --accent-hover: #1957b8;
+  --on-accent: #ffffff;
+  --accent-subtle: #e3eeff;
+  --accent-glow: rgba(31, 102, 214, 0.25);
+  --focus-ring: var(--accent);
+  --success: #17744a;
+  --success-subtle: #dff3e9;
+  --warning: #855c00;
+  --warning-subtle: #fbefcf;
+  --danger: #c22f40;
+  --danger-subtle: #fde4e6;
+  --ai: #6344cf;
+  --ai-subtle: #ebe6fd;
+  --terminal-bg: var(--bg-000);
+  --terminal-fg: #14181d;
+  --terminal-cursor: var(--accent);
+  --terminal-selection: #cfe0fb;
+  --ansi-black: #14181d;
+  --ansi-red: #c22f40;
+  --ansi-green: #17744a;
+  --ansi-yellow: #855c00;
+  --ansi-blue: #1f66d6;
+  --ansi-magenta: #8a3fc4;
+  --ansi-cyan: #0d6f7d;
+  --ansi-white: #5f6877;
+  --ansi-bright-black: #4a5361;
+  --ansi-bright-red: #a8243a;
+  --ansi-bright-green: #0f6540;
+  --ansi-bright-yellow: #6f4d00;
+  --ansi-bright-blue: #1957b8;
+  --ansi-bright-magenta: #7433ab;
+  --ansi-bright-cyan: #095e6a;
+  --ansi-bright-white: #14181d;
+  --shadow-popover: 0 8px 24px rgba(20, 24, 29, 0.12);
+  --shadow-window: 0 24px 64px rgba(20, 24, 29, 0.16);
+  --glow-accent: 0 0 16px rgba(31, 102, 214, 0.25);
+}
+:root {
+  --space-1: 4px; /* Проміжок між іконкою та текстом, внутрішні відступи бейджів. */
+  --space-2: 8px; /* Відступи рядків списку й кнопок, проміжок між панелями. */
+  --space-3: 12px; /* Внутрішній відступ панелей, полів вводу, вкладок. */
+  --space-4: 16px; /* Відступ карток і діалогів, проміжок між блоками форми. */
+  --space-6: 24px; /* Проміжок між групами в налаштуваннях, сітка карток на сайті. */
+  --space-8: 32px; /* Відступи великих карток сайту, проміжок між блоками тексту. */
+  --space-12: 48px; /* Вертикальний ритм усередині секції лендінгу. */
+  --space-16: 64px; /* Відступ між секціями лендінгу на мобільному. */
+  --space-24: 96px; /* Відступ між секціями лендінгу на десктопі. */
+  --radius-sm: 4px; /* Бейджі, клавіші, вкладки, рядки списку. */
+  --radius-md: 8px; /* Кнопки, поля вводу, пункти меню. */
+  --radius-lg: 12px; /* Панелі, картки, діалоги, вікно термінала на лендінгу. */
+  --radius-full: 999px; /* Крапки статусу й пігулки-лічильники. */
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --text-display: 600 56px/60px var(--font-sans); /* Головний заголовок лендінгу, один на сторінку. */
+  --text-h1: 600 40px/46px var(--font-sans); /* Заголовки сторінок сайту та документації. */
+  --text-h2: 600 28px/34px var(--font-sans); /* Заголовки секцій лендінгу й розділів документації. */
+  --text-h3: 600 20px/26px var(--font-sans); /* Заголовки карток, діалогів і підрозділів. */
+  --text-body-lg: 400 17px/26px var(--font-sans); /* Основний текст лендінгу та документації. */
+  --text-body: 400 14px/20px var(--font-sans); /* Основний текст інтерфейсу застосунку: списки, діалоги, налаштування. */
+  --text-label: 500 13px/18px var(--font-sans); /* Кнопки, вкладки, назви полів, пункти меню. */
+  --text-caption: 400 12px/16px var(--font-sans); /* Підказки, мітки часу, допоміжні підписи. */
+  --text-overline: 600 11px/16px var(--font-sans); /* Заголовки груп у бічній панелі та над таблицями. Писати великими літерами. */
+  --text-mono-lg: 400 15px/24px var(--font-mono); /* Блоки коду й приклади команд на лендінгу та в документації. */
+  --text-mono: 400 13px/20px var(--font-mono); /* Полотно термінала (типовий розмір), лог SMTP, інлайн-код в інтерфейсі. */
+  --text-mono-sm: 400 12px/16px var(--font-mono); /* Рядок стану, адреси хостів у списках, гарячі клавіші. */
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.h1 {
+  font-family: var(--font-sans);
+  font-size: 40px;
+  line-height: 46px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.h2 {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.h3 {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body-lg {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.overline {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.mono-lg {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.mono-sm {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
