@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
+use pxterm_secrets::SecretError;
 use pxterm_ssh::{Auth, ConnectConfig, ConnectError, Event, Session};
 use serde::Deserialize;
 use serde_json::json;
@@ -82,6 +83,13 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     }
     let pw_account = pxterm_secrets::account(&config.username, &config.host, config.port, "password");
     let pp_account = pxterm_secrets::account(&config.username, &config.host, config.port, "passphrase");
+    let key = crate::master::key(&state);
+    // A saved secret sealed while PXterm is locked: the UI asks for the master password and retries.
+    let saved = |account: &str| match pxterm_secrets::get(account, key.as_ref()) {
+        Ok(v) => Ok(v),
+        Err(SecretError::Locked) => Err(json!({"kind": "master_locked", "message": SecretError::Locked.to_string()}).to_string()),
+        Err(_) => Ok(None),
+    };
     let typed_password = config.password.filter(|p| !p.is_empty());
     let typed_passphrase = config.passphrase.filter(|p| !p.is_empty());
     let mut from_keychain = false;
@@ -92,10 +100,10 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     } else if let Some(pem) = config.private_key_pem.filter(|p| !p.is_empty()) {
         let passphrase = match typed_passphrase.clone() {
             Some(p) => Some(p),
-            None => pxterm_secrets::get(&pp_account).ok().flatten(),
+            None => saved(&pp_account)?,
         };
         Auth::Key { pem, passphrase }
-    } else if let Some(pw) = pxterm_secrets::get(&pw_account).ok().flatten() {
+    } else if let Some(pw) = saved(&pw_account)? {
         from_keychain = true;
         Auth::Password(pw)
     } else {
@@ -125,12 +133,15 @@ pub async fn ssh_connect(app: AppHandle, state: State<'_, AppState>, config: Ssh
     })?;
 
     // Saved only after a successful login, so a mistyped secret is never kept.
+    // Never stored unsealed while the master password is on and PXterm is locked.
     if config.remember_secret {
-        if let Some(pw) = &typed_password {
-            let _ = pxterm_secrets::set(&pw_account, pw);
-        }
-        if let Some(pp) = &typed_passphrase {
-            let _ = pxterm_secrets::set(&pp_account, pp);
+        if let Ok(key) = crate::master::key_for_write(&app, &state) {
+            if let Some(pw) = &typed_password {
+                let _ = pxterm_secrets::set(&pw_account, pw, key.as_ref());
+            }
+            if let Some(pp) = &typed_passphrase {
+                let _ = pxterm_secrets::set(&pp_account, pp, key.as_ref());
+            }
         }
     }
 

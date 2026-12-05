@@ -95,7 +95,7 @@ rmSync(CONFIG_DIR, { recursive: true, force: true }); // fresh: no sessions, no 
 
 const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "app"), shell: true });
 const app = spawn(EXE, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR },
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR, PXTERM_KEYCHAIN_SERVICE: "PXterm-e2e" },
 });
 
 let browser;
@@ -394,6 +394,76 @@ try {
   await scenario("import PuTTY sessions from the Windows registry", "the command answers without asking for a file", async () => {
     // The runner may have no PuTTY: the count is not checked here, the registry read is (cargo test).
     await importPath("putty");
+  });
+
+  // Master password (WBS 4.2.2.2-3). Secrets go to the "PXterm-e2e" keychain service, never the user's own.
+  async function masterMenu(id) {
+    await page.click('button[aria-label="Settings"]');
+    await page.click(`#${id}`);
+    await page.waitForSelector("#master-dialog");
+  }
+  async function masterSubmit(password, confirm) {
+    await page.fill("#master-password", password);
+    if (confirm !== undefined) await page.fill("#master-confirm", confirm);
+    await page.click("#btn-master-ok");
+  }
+  // A real WM_WTSSESSION_CHANGE (lock = 7, unlock = 8) posted to the app window.
+  function osSession(code) {
+    const ps = `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);';
+      $h = (Get-Process -Id ${app.pid}).MainWindowHandle; if ($h -eq 0) { exit 2 }
+      if (-not [W.U]::PostMessage($h, 0x2B1, [System.IntPtr]${code}, [System.IntPtr]0)) { exit 3 }`;
+    const r = spawnSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`PostMessage failed (${r.status}): ${r.stderr}`);
+  }
+
+  await scenario("master password protects saved passwords", "turning it on encrypts the saved password", async () => {
+    await forgetSaved();
+    await openSsh({ password: "tester-pass", remember: true });
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt with the typed password");
+    await closeAllTabs();
+    await masterMenu("menu-master-enable");
+    await masterSubmit("weakpass", "weakpass");
+    await waitFor(async () => /3 of: lower case/.test((await page.textContent("#master-error")) ?? ""), "the policy error");
+    await masterSubmit("E2e-Master-77", "E2e-Master-77");
+    await waitFor(async () => /Master password on; [1-9]\d* saved secret/.test(await page.textContent("#status-message")), "the enabled status");
+  });
+
+  await scenario("master password protects saved passwords", "locked: the saved password needs it, a wrong one is refused", async () => {
+    await page.click('button[aria-label="Settings"]');
+    await page.click("#menu-master-lock");
+    await openSsh({ password: "" });
+    await page.waitForSelector("#master-dialog");
+    await masterSubmit("E2e-Master-78");
+    await waitFor(async () => /wrong master password/.test((await page.textContent("#master-error")) ?? ""), "the wrong-password error");
+    await masterSubmit("E2e-Master-77");
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt with the unsealed saved password");
+    await closeAllTabs();
+  });
+
+  await scenario("master password protects saved passwords", "locking the computer locks PXterm and asks again on unlock", async () => {
+    osSession(7);
+    await waitFor(async () => /Locked: saved passwords/.test(await page.textContent("#status-message")), "the locked status");
+    osSession(8);
+    await page.waitForSelector("#master-dialog");
+    await masterSubmit("E2e-Master-77");
+    await waitFor(async () => !(await page.$("#master-dialog")), "the dialog closed");
+    await openSsh({ password: "" });
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt without a dialog");
+    if (await page.$("#master-dialog")) throw new Error("asked for the master password while unlocked");
+    await closeAllTabs();
+  });
+
+  await scenario("master password protects saved passwords", "turning it off keeps the saved password usable", async () => {
+    await masterMenu("menu-master-disable");
+    await masterSubmit("E2e-Master-77");
+    await waitFor(async () => /Master password off; [1-9]\d* saved secret/.test(await page.textContent("#status-message")), "the disabled status");
+    await page.click('button[aria-label="Settings"]');
+    if (!(await page.$("#menu-master-enable")) || (await page.$("#menu-master-lock"))) throw new Error("the menu still offers Lock");
+    await page.click('button[aria-label="Settings"]'); // close the menu
+    await openSsh({ password: "" });
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt with the plain saved password");
+    await closeAllTabs();
+    await forgetSaved();
   });
 
   acceptDialogs = false;

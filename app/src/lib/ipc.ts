@@ -94,6 +94,11 @@ export const ipc = {
   sessionsImport: (path: string, master_password: string | null, save_passwords: boolean) =>
     invoke<ImportResult>("sessions_import", { path, master_password, save_passwords }),
   sessionsImportPutty: () => invoke<ImportResult>("sessions_import_putty"),
+  masterStatus: () => invoke<{ enabled: boolean; unlocked: boolean }>("master_status"),
+  masterEnable: (password: string) => invoke<number>("master_enable", { password }),
+  masterUnlock: (password: string) => invoke<void>("master_unlock", { password }),
+  masterLock: () => invoke<void>("master_lock"),
+  masterDisable: (password: string) => invoke<number>("master_disable", { password }),
   sessionTouch: (id: string) => invoke<void>("session_touch", { id }),
   sessionEdit: (id: string, patch: { name?: string; folder?: string; pinned?: boolean }) =>
     invoke<Session>("session_edit", { id, name: patch.name ?? null, folder: patch.folder ?? null, pinned: patch.pinned ?? null }),

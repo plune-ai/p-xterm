@@ -93,5 +93,22 @@
   "drop_root": "Drop here to move to the top level",
   "moved_to": "Moved «{name}» to {folder}",
   "top_level": "the top level",
-  "session_actions": "Actions for {name}"
+  "session_actions": "Actions for {name}",
+  "master_section": "Master password",
+  "master_menu_enable": "Turn on…",
+  "master_menu_unlock": "Unlock…",
+  "master_menu_lock": "Lock now",
+  "master_menu_disable": "Turn off…",
+  "master_title_enable": "Turn on master password",
+  "master_title_unlock": "Unlock PXterm",
+  "master_title_disable": "Turn off master password",
+  "master_hint_enable": "Saved passwords stay in the system keychain, now also encrypted with this password. PXterm asks for it when a saved password is needed, and again when the computer is unlocked. It cannot be recovered: forget it and the saved passwords must be typed again.",
+  "master_hint_unlock": "Saved passwords are encrypted with the master password.",
+  "master_field": "Master password",
+  "master_field_confirm": "Repeat it",
+  "master_mismatch": "The two passwords differ",
+  "master_enabled": "Master password on; {count} saved secret(s) encrypted",
+  "master_disabled": "Master password off; {count} saved secret(s) decrypted",
+  "master_unlocked": "Unlocked",
+  "master_locked_status": "Locked: saved passwords need the master password"
 }

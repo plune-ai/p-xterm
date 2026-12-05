@@ -602,3 +602,23 @@ spec: app/e2e/smoke.mjs
 ## drag a session into a folder @sessions @tree
 
 Drag a row onto another folder's header: the header is highlighted, the rows do not shift under the pointer, and after release the session sits in that folder in the tree and in `sessions.json`.
+
+<!-- suite
+id: b284687a-3ad4-4a6c-994c-d04867c20a9a
+updatedAt: 2026-12-05T16:57:00.308Z
+-->
+# PXterm > Security > Master password
+
+Optional master password over the OS keychain (WBS 4.2.2.2–4.2.2.3). The e2e writes secrets to the `PXterm-e2e` keychain service (`PXTERM_KEYCHAIN_SERVICE`), never the user's own. Crypto and policy unit tests: `crates/pxterm-secrets/src/master.rs`.
+
+<!-- test
+id: f7596ee6-da1a-4115-a6ba-9e65030c2910
+updatedAt: 2026-12-05T16:57:00.308Z
+type: automated
+priority: critical
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## master password protects saved passwords @security @keychain @master
+
+A remembered SSH password exists. Settings → Master password → Turn on: a weak password (`weakpass`) is refused with the policy (8+ characters, 3 of 4 classes); a strong one encrypts the saved secret. After «Lock now» a connect with the saved password asks for the master password; a wrong one is refused, the right one connects. A real `WM_WTSSESSION_CHANGE` lock drops the key, the unlock asks for it again, and while unlocked no dialog appears. Turn off with the password: the saved password works plain again.

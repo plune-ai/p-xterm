@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { b64ToBytes, ipc, parseConnectError, strToB64, type ConnectArgs, type ConnectError } from "./ipc";
 import { setStatus } from "./status.svelte";
+import { master } from "./master.svelte";
 import { m } from "../paraglide/messages.js";
 
 export type TabState = "connecting" | "connected" | "reconnecting" | "disconnected" | "error";
@@ -219,6 +220,8 @@ class Tabs {
         break;
       } catch (raw) {
         const err = parseConnectError(raw);
+        // A saved password sealed by the master password: unlock, then try again.
+        if (err.kind === "master_locked" && interactive && (await master.ask("unlock"))) continue;
         const trust = interactive ? askHostKeyTrust(err, `${args.host}:${args.port}`) : null;
         if (trust) {
           args.trust_fingerprint = trust;

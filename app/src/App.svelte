@@ -2,13 +2,16 @@
   // Main window, as on the Figma page «001-Pages-Main»: top bar, rail,
   // sessions sidebar, tabs with the terminal, a right dock, status bar.
   import Rail from "./components/Rail.svelte";
+  import MasterDialog from "./components/MasterDialog.svelte";
   import SessionsPanel from "./components/SessionsPanel.svelte";
   import SftpPanel from "./components/SftpPanel.svelte";
   import SshDialog from "./components/SshDialog.svelte";
   import StatusBar from "./components/StatusBar.svelte";
   import TopBar from "./components/TopBar.svelte";
   import Workspace from "./components/Workspace.svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { ipc, type Session } from "./lib/ipc";
+  import { master } from "./lib/master.svelte";
   import { sessions } from "./lib/sessions.svelte";
   import { setStatus } from "./lib/status.svelte";
   import { tabs, type ConnectRequest } from "./lib/tabs.svelte";
@@ -33,6 +36,13 @@
   }
 
   sessions.load();
+  master.load();
+  // The OS session was locked (key dropped) or unlocked (ask for it again), WBS 4.2.2.3.
+  listen("master-locked", () => {
+    master.load();
+    setStatus(m.master_locked_status());
+  });
+  listen("master-unlock-needed", () => master.load().then(() => master.enabled && !master.unlocked && master.ask("unlock")));
 </script>
 
 <div class="window" class:dock={sftpOpen}>
@@ -43,6 +53,10 @@
   {#if sftpOpen}<SftpPanel />{/if}
   <StatusBar />
 </div>
+
+{#if master.dialog}
+  <MasterDialog mode={master.dialog.mode} done={master.dialog.done} />
+{/if}
 
 {#if dialog}
   <SshDialog prefill={dialog.session} onConnect={connect} onClose={() => (dialog = null)} />
