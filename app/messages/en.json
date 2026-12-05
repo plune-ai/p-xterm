@@ -4,7 +4,7 @@
   "sessions_title": "Sessions",
   "sessions_empty": "No saved sessions. Import from MobaXterm or press New SSH session.",
   "sessions_import": "Import sessions",
-  "sessions_import_hint": "MobaXterm (.ini, .mxtsessions), mRemoteNG (.xml, .csv), CSV, PuTTY",
+  "sessions_import_hint": "MobaXterm (.ini, .mxtsessions), mRemoteNG (.xml, .csv), CSV, PuTTY, ~/.ssh/config",
   "session_cannot_open": "{name}: {kind} sessions cannot be opened in PXterm yet",
   "new_ssh": "New SSH session",
   "new_ssh_hint": "Connect to a host with a password, a key or the SSH agent",
@@ -49,7 +49,7 @@
   "key_read_failed": "Cannot read key file: {error}",
   "trust_unknown": "First connection to {target}.\n\nServer key: {algorithm}\n{fingerprint}\n\nCheck this fingerprint with the server's administrator. Trust it and connect?",
   "trust_changed": "WARNING: THE HOST KEY OF {target} HAS CHANGED.\n\nSomeone may be intercepting this connection (man-in-the-middle). It can also be a reinstalled server.\n\nNew key: {algorithm}\n{fingerprint}\n\nReplace the stored key and connect? Choose Cancel unless you know why it changed.",
-  "import_path": "Path to a sessions file: MobaXterm .ini / .mxtsessions, mRemoteNG .xml, or .csv.\nType putty to import PuTTY sessions from this computer.",
+  "import_path": "Path to a sessions file: MobaXterm .ini / .mxtsessions, mRemoteNG .xml, or .csv.\nType putty for PuTTY sessions on this computer, or ssh for ~/.ssh/config.",
   "import_master": "Master password (leave empty if none):",
   "import_save_passwords": "Save the SSH passwords found in this file to the system keychain?\n\nThey are never written to PXterm's own files. Cancel imports the sessions only.",
   "import_failed": "Import failed: {error}",
@@ -110,5 +110,10 @@
   "master_enabled": "Master password on; {count} saved secret(s) encrypted",
   "master_disabled": "Master password off; {count} saved secret(s) decrypted",
   "master_unlocked": "Unlocked",
-  "master_locked_status": "Locked: saved passwords need the master password"
+  "master_locked_status": "Locked: saved passwords need the master password",
+  "ssh_config_title": "Import from ~/.ssh/config",
+  "ssh_config_hint": "Patterns and git hosts are left out. Hosts already saved are greyed.",
+  "ssh_config_add": "Add {count}",
+  "ssh_config_none": "No hosts to import in ~/.ssh/config",
+  "ssh_config_exists": "already saved"
 }

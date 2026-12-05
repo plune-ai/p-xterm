@@ -34,7 +34,7 @@ One JSON file per user, `sessions.json` in the app config folder. Read and writt
 | `kind` | `ssh`, `sftp`, `telnet`, `serial`, `rdp`, `vnc`, `shell`, `browser`, `other`. |
 | `host`, `port`, `user`, `key_path` | Connection basics. `key_path` is a path, never the key. |
 | `tags`, `pinned` | Sidebar filtering and pinning. |
-| `options` | Protocol settings. `options.mobaxterm`, `options.putty`, `options.mremoteng` or `options.csv` keeps the whole imported record, so nothing from the source is lost. |
+| `options` | Protocol settings. `options.mobaxterm`, `options.putty`, `options.mremoteng`, `options.csv` or `options.ssh_config` keeps the whole imported record, so nothing from the source is lost. |
 | `created`, `modified`, `last_used` | Unix seconds. `last_used` feeds «Recent». |
 
 ## Rules
@@ -79,6 +79,7 @@ One import button reads them all; the format follows the file extension.
 | PuTTY | type `putty` instead of a path; reads `HKCU\Software\SimonTatham\PuTTY\Sessions` (Windows only). `Default Settings` is skipped, `%XX` in names decoded, `user@host` in `HostName` split. | `PuTTY` | `Protocol`: `ssh`, `telnet`, `serial` (host = `SerialLine`); `rlogin`, `raw` → `other` |
 | mRemoteNG | `confCons.xml`. A fully encrypted file is refused with a hint to save it unencrypted or export CSV; per-field encrypted passwords are dropped. | the `Container` nodes | `Protocol`: `SSH1`/`SSH2` → `ssh`, `Telnet`, `RDP`, `VNC`, `HTTP`/`HTTPS` → `browser`, the rest → `other` |
 | mRemoteNG CSV export | `.csv` with `;`, `Id`, `Parent`, `NodeType` columns. | rebuilt from `Parent` | as above |
+| `~/.ssh/config` | type `ssh` instead of a path; a dialog lists the hosts, new ones ticked, saved ones greyed. One session per alias of each `Host`; patterns (`*`, `?`, `!`), git hosts (GitHub, GitLab, Bitbucket, Azure DevOps, `User git`) and `Match` blocks are left out; `Host *` fills unset values; `Include` is not followed; `~/` in `IdentityFile` expands. All keywords kept in `options.ssh_config`. `PXTERM_SSH_CONFIG` replaces the path (tests). | `SSH config` | always `ssh` |
 | Plain CSV | `.csv` with `,` or `;` and a header row. Columns by name, any case: `Name`, `Host`/`Hostname`/`Address`, `Port`, `User`/`Username`, `Protocol` (default `ssh`), `Folder` (`/` or `\`). A row needs a name or a host. | `Folder` | `Protocol` |
 
 PuTTY `.ppk` keys (v2 and v3, with or without a passphrase) are used as they are: `key_path` may point to one, no conversion.

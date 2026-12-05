@@ -55,9 +55,22 @@ class Sessions {
     await this.run(() => ipc.sessionRestore(s));
   }
 
+  /** Hosts of ~/.ssh/config waiting for the user to pick (WBS 4.2.3.4); null = dialog closed. */
+  suggestions = $state<{ session: Session; exists: boolean }[] | null>(null);
+
   async importSessions() {
     const path = window.prompt(m.import_path(), "")?.trim();
     if (!path) return;
+    if (path.toLowerCase() === "ssh") {
+      try {
+        const found = await ipc.sshConfigSuggestions();
+        if (found.length) this.suggestions = found;
+        else setStatus(m.ssh_config_none());
+      } catch (err) {
+        setStatus(m.import_failed({ error: String(err) }));
+      }
+      return;
+    }
     const putty = path.toLowerCase() === "putty";
     // Only MobaXterm files carry passwords PXterm can decrypt.
     const mobaxterm = !putty && !/\.(xml|csv)$/i.test(path);
@@ -70,6 +83,18 @@ class Sessions {
       if (savePasswords) msg += m.import_passwords_saved({ count: r.passwords_saved });
       if (r.passwords_not_decrypted) msg += m.import_passwords_undecrypted({ count: r.passwords_not_decrypted });
       setStatus(msg);
+    } catch (err) {
+      setStatus(m.import_failed({ error: String(err) }));
+    }
+  }
+
+  async addPicked(picked: Session[]) {
+    this.suggestions = null;
+    if (!picked.length) return;
+    try {
+      const r = await ipc.sessionsAdd(picked);
+      await this.load();
+      setStatus(m.import_done({ added: r.added, skipped: r.skipped }));
     } catch (err) {
       setStatus(m.import_failed({ error: String(err) }));
     }

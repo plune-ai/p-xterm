@@ -24,6 +24,7 @@ const KNOWN_HOSTS = join(CONFIG_DIR, "known_hosts");
 const FIXTURE = join(ROOT, "crates/pxterm-import/tests/fixtures/reference.mxtsessions");
 const MREMOTENG = join(ROOT, "app/e2e/fixtures/confCons.xml");
 const CSV = join(ROOT, "app/e2e/fixtures/sessions.csv");
+const SSH_CONFIG = join(ROOT, "app/e2e/fixtures/ssh_config");
 
 // xterm pads rows with no-break spaces; \s covers them.
 const PROMPT = /\$\s*$/m;
@@ -95,7 +96,7 @@ rmSync(CONFIG_DIR, { recursive: true, force: true }); // fresh: no sessions, no 
 
 const vite = spawn("npx", ["vite", "--port", "5173", "--strictPort"], { cwd: join(ROOT, "app"), shell: true });
 const app = spawn(EXE, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR, PXTERM_KEYCHAIN_SERVICE: "PXterm-e2e" },
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`, PXTERM_CONFIG_DIR: CONFIG_DIR, PXTERM_KEYCHAIN_SERVICE: "PXterm-e2e", PXTERM_SSH_CONFIG: SSH_CONFIG },
 });
 
 let browser;
@@ -108,6 +109,7 @@ try {
   const page = await waitFor(
     () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("5173")),
     "the app page",
+    60000, // the first start after a frontend change waits for Vite to rebuild its deps
   );
   await page.waitForSelector("#btn-new-ssh");
 
@@ -389,6 +391,27 @@ try {
     await importPath(CSV, /Imported 2 session\(s\), 0 already there/);
     if (savedBrief("csv-db") !== "CSV Imports|ssh|postgres@192.0.2.30:22") throw new Error(savedBrief("csv-db"));
     if (savedBrief("csv-cache") !== "CSV Imports|ssh|@192.0.2.31:6022") throw new Error(savedBrief("csv-cache"));
+  });
+
+  await scenario("import hosts from ~/.ssh/config with suggestions", async () => {
+    const hosts = async () => page.$$eval("#ssh-config-dialog input[data-host]", (els) => els.map((e) => `${e.dataset.host}:${e.checked ? "on" : "off"}:${e.disabled ? "saved" : "new"}`));
+    promptAnswers.push("ssh");
+    await page.click("#btn-import");
+    await page.waitForSelector("#ssh-config-dialog");
+    const first = (await hosts()).join(" ");
+    if (first !== "cfg-web:on:new cfg-bastion:on:new") throw new Error(`suggestions: ${first}`);
+    await page.click('#ssh-config-dialog input[data-host="cfg-bastion"]');
+    await page.click("#btn-ssh-config-add");
+    await waitFor(async () => /Imported 1 session\(s\), 0 already there/.test(await page.textContent("#status-message")), "the import status");
+    if (savedBrief("cfg-web") !== "SSH config|ssh|deploy@192.0.2.40:2201") throw new Error(savedBrief("cfg-web"));
+    if (savedBrief("cfg-bastion")) throw new Error("an unticked host was added");
+    promptAnswers.push("ssh");
+    await page.click("#btn-import");
+    await page.waitForSelector("#ssh-config-dialog");
+    const again = (await hosts()).join(" ");
+    if (again !== "cfg-web:off:saved cfg-bastion:on:new") throw new Error(`second time: ${again}`);
+    await page.click("#btn-ssh-config-cancel");
+    await waitFor(async () => !(await page.$("#ssh-config-dialog")), "the dialog closed");
   });
 
   await scenario("import PuTTY sessions from the Windows registry", "the command answers without asking for a file", async () => {

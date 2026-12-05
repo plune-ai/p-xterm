@@ -8,6 +8,7 @@
 pub mod mobaxterm;
 pub mod mremoteng;
 pub mod putty;
+pub mod ssh_config;
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};

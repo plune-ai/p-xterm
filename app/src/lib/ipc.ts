@@ -94,6 +94,8 @@ export const ipc = {
   sessionsImport: (path: string, master_password: string | null, save_passwords: boolean) =>
     invoke<ImportResult>("sessions_import", { path, master_password, save_passwords }),
   sessionsImportPutty: () => invoke<ImportResult>("sessions_import_putty"),
+  sshConfigSuggestions: () => invoke<{ session: Session; exists: boolean }[]>("ssh_config_suggestions"),
+  sessionsAdd: (sessions: Session[]) => invoke<ImportResult>("sessions_add", { sessions }),
   masterStatus: () => invoke<{ enabled: boolean; unlocked: boolean }>("master_status"),
   masterEnable: (password: string) => invoke<number>("master_enable", { password }),
   masterUnlock: (password: string) => invoke<void>("master_unlock", { password }),
