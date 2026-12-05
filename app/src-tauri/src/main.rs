@@ -46,6 +46,7 @@ fn main() {
             sftp::sftp_upload,
             import::sessions_list,
             import::sessions_import,
+            import::sessions_import_putty,
             import::session_touch,
             import::session_edit,
             import::session_duplicate,

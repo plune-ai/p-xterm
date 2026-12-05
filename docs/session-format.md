@@ -34,12 +34,12 @@ One JSON file per user, `sessions.json` in the app config folder. Read and writt
 | `kind` | `ssh`, `sftp`, `telnet`, `serial`, `rdp`, `vnc`, `shell`, `browser`, `other`. |
 | `host`, `port`, `user`, `key_path` | Connection basics. `key_path` is a path, never the key. |
 | `tags`, `pinned` | Sidebar filtering and pinning. |
-| `options` | Protocol settings. `options.mobaxterm` keeps the whole imported record, so nothing from the source file is lost. |
+| `options` | Protocol settings. `options.mobaxterm`, `options.putty`, `options.mremoteng` or `options.csv` keeps the whole imported record, so nothing from the source is lost. |
 | `created`, `modified`, `last_used` | Unix seconds. `last_used` feeds «Recent». |
 
 ## Rules
 
-- **No secrets in this file.** Passwords and key passphrases are in the OS credential store (`crates/pxterm-secrets`), service `PXterm`, account `user@host:port#password` or `#passphrase`. Fields named `password` are removed from imported records.
+- **No secrets in this file.** Passwords and key passphrases are in the OS credential store (`crates/pxterm-secrets`), service `PXterm`, account `user@host:port#password` or `#passphrase`. Fields whose name ends in `password` (`Password`, `ProxyPassword`, `RDGatewayPassword` …) are removed from imported records.
 - **Atomic writes.** The new content goes to `sessions.json.tmp`, is flushed to disk, then renamed over `sessions.json`. A crash leaves either the old or the new file, never half of one.
 - **One writer.** An open store holds an exclusive lock on `sessions.json.lock`. A second PXterm window gets «the sessions file is open in another PXterm window» instead of overwriting.
 - **A damaged file is kept.** It is reported and left as it is; nothing is written over it.
@@ -68,3 +68,16 @@ Type numbers are the first field of a MobaXterm session line.
 | WSL (14) | `other` → `shell` | no (WBS 6.1.2) |
 
 Numbers 0, 4, 5, 7 and 11 are confirmed by the format description the importer is built from and by real files. The others are inferred: they follow the order of the session types in that description, which the confirmed five match exactly. Check them against a real file before relying on them. The importer parses types 0, 4, 5, 7 and 11 today and keeps every other line as raw fields.
+
+## Other importers
+
+One import button reads them all; the format follows the file extension.
+
+| Source | How | Folder | `kind` from |
+|---|---|---|---|
+| PuTTY | type `putty` instead of a path; reads `HKCU\Software\SimonTatham\PuTTY\Sessions` (Windows only). `Default Settings` is skipped, `%XX` in names decoded, `user@host` in `HostName` split. | `PuTTY` | `Protocol`: `ssh`, `telnet`, `serial` (host = `SerialLine`); `rlogin`, `raw` → `other` |
+| mRemoteNG | `confCons.xml`. A fully encrypted file is refused with a hint to save it unencrypted or export CSV; per-field encrypted passwords are dropped. | the `Container` nodes | `Protocol`: `SSH1`/`SSH2` → `ssh`, `Telnet`, `RDP`, `VNC`, `HTTP`/`HTTPS` → `browser`, the rest → `other` |
+| mRemoteNG CSV export | `.csv` with `;`, `Id`, `Parent`, `NodeType` columns. | rebuilt from `Parent` | as above |
+| Plain CSV | `.csv` with `,` or `;` and a header row. Columns by name, any case: `Name`, `Host`/`Hostname`/`Address`, `Port`, `User`/`Username`, `Protocol` (default `ssh`), `Folder` (`/` or `\`). A row needs a name or a host. | `Folder` | `Protocol` |
+
+PuTTY `.ppk` keys (v2 and v3, with or without a passphrase) are used as they are: `key_path` may point to one, no conversion.

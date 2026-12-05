@@ -120,6 +120,62 @@ spec: poc/e2e/smoke.mjs
 The reference fixture `crates/pxterm-import/tests/fixtures/reference.mxtsessions` (five sessions in nested folders). PXterm POC running with an empty config folder. Automated in `poc/e2e/smoke.mjs`.
 
 <!-- suite
+id: eaad4641-a146-4605-b988-c44306e624db
+updatedAt: 2026-12-05T16:31:03.538Z
+-->
+# PXterm > Import > Other sources
+
+Import from PuTTY, mRemoteNG and CSV into `sessions.json` (`crates/pxterm-store`, WBS 4.2.3), and PuTTY `.ppk` keys. Formats: `docs/session-format.md`. Fixtures: `app/e2e/fixtures/`.
+
+<!-- test
+id: 98fafd6a-1a02-432e-9677-1622a481eca7
+updatedAt: 2026-12-05T16:31:03.538Z
+type: automated
+priority: high
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## import an mRemoteNG confCons.xml through the sidebar @import @mremoteng
+
+Import button, path `app/e2e/fixtures/confCons.xml`: only the path is asked (no master password, no keychain question). Two sessions land with folders `mR Prod/mR Web` and `mR Prod`, kinds ssh and rdp, user, host and port kept; the original record is in `options.mremoteng` without passwords. A second import adds nothing.
+
+<!-- test
+id: b456ff60-4dfc-4700-a4eb-f97f6dd2aa82
+updatedAt: 2026-12-05T16:31:03.538Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## import a CSV sessions file through the sidebar @import @csv
+
+A plain CSV with a header row (`name,host,user,port,folder`): two SSH sessions in folder `CSV Imports` with user, host and port. mRemoteNG's own `;` CSV export with `Id`/`Parent`/`NodeType` rebuilds its folders (unit test in `crates/pxterm-store/src/mremoteng.rs`).
+
+<!-- test
+id: 48602f3a-8850-43bc-baee-f8b1216dcf4d
+updatedAt: 2026-12-05T16:31:03.538Z
+type: automated
+priority: normal
+state: draft
+spec: app/e2e/smoke.mjs
+-->
+## import PuTTY sessions from the Windows registry @import @putty
+
+Typing `putty` instead of a path reads `HKCU\Software\SimonTatham\PuTTY\Sessions` into the `PuTTY` folder; `Default Settings` is skipped and `%20` in names decoded. The e2e checks the command answers on any machine; the registry read itself is covered by `crates/pxterm-store/src/putty.rs` on a throwaway key.
+
+<!-- test
+id: 7eaa47f4-42c6-44f6-8228-1741701aa78e
+updatedAt: 2026-12-05T16:31:03.538Z
+type: automated
+priority: high
+state: draft
+spec: crates/pxterm-ssh/tests/live_sshd.rs
+-->
+## connect with a PuTTY .ppk key @ssh @auth @putty
+
+PPK v3 (ed25519), PPK v3 with a passphrase and PPK v2 (RSA) log in to the test sshd as they are, without conversion. Keys come from `tools/test-sshd/up.sh`.
+
+<!-- suite
 id: 027d2899-570f-415d-afbe-d428ae004a2d
 updatedAt: 2026-12-04T21:41:16.683Z
 -->

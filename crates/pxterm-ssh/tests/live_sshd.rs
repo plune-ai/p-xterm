@@ -106,11 +106,16 @@ async fn password_shell_echo_resize_exit() {
 }
 
 async fn key_login(file: &str) {
+    key_login_with(file, None).await;
+}
+
+async fn key_login_with(file: &str, passphrase: Option<&str>) {
     let Some((host, port)) = target() else { return };
     let kh = known_hosts(file);
     let fp = trust_host(&host, port, &kh).await;
     let pem = std::fs::read_to_string(keys_dir().join(file)).expect("run tools/test-sshd/up.sh first");
-    let (s, mut rx) = connect(cfg(&host, port, Auth::Key { pem, passphrase: None }, &kh, Some(fp)))
+    let passphrase = passphrase.map(String::from);
+    let (s, mut rx) = connect(cfg(&host, port, Auth::Key { pem, passphrase }, &kh, Some(fp)))
         .await
         .unwrap();
     s.write(b"echo key-$((1+1))\n").await.unwrap();
@@ -127,6 +132,22 @@ async fn ed25519_key_login() {
 #[tokio::test]
 async fn rsa_pem_key_login() {
     key_login("id_rsa").await;
+}
+
+// PuTTY keys load as they are, no conversion step: russh reads `PuTTY-User-Key-File-2/3`.
+#[tokio::test]
+async fn ppk_v3_key_login() {
+    key_login("id_ed25519.ppk").await;
+}
+
+#[tokio::test]
+async fn ppk_v3_encrypted_key_login() {
+    key_login_with("id_ed25519_enc.ppk", Some("pxterm-ppk")).await;
+}
+
+#[tokio::test]
+async fn ppk_v2_rsa_key_login() {
+    key_login("id_rsa.ppk2").await;
 }
 
 #[tokio::test]

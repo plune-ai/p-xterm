@@ -1,0 +1,3 @@
+name,host,user,port,folder
+csv-db,192.0.2.30,postgres,22,CSV Imports
+csv-cache,192.0.2.31,,6022,CSV Imports

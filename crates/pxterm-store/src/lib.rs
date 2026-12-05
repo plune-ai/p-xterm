@@ -6,6 +6,8 @@
 //! - No secrets: passwords live in the OS store (`pxterm-secrets`), keyed by user, host, port.
 
 pub mod mobaxterm;
+pub mod mremoteng;
+pub mod putty;
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};
@@ -30,6 +32,21 @@ pub enum Kind {
     Browser,
     /// Imported, but PXterm cannot open it yet; the original fields are in `options`.
     Other,
+}
+
+/// Protocol name from another app (PuTTY `ssh`, mRemoteNG `SSH2`, a CSV `RDP` …) → kind.
+/// Anything PXterm has no kind for is `Other`; the importer keeps the original value.
+pub(crate) fn kind_from_protocol(protocol: &str) -> Kind {
+    match protocol.trim().to_ascii_lowercase().as_str() {
+        "" | "ssh" | "ssh1" | "ssh2" => Kind::Ssh,
+        "sftp" => Kind::Sftp,
+        "telnet" => Kind::Telnet,
+        "serial" => Kind::Serial,
+        "rdp" => Kind::Rdp,
+        "vnc" => Kind::Vnc,
+        "http" | "https" => Kind::Browser,
+        _ => Kind::Other,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

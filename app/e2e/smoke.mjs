@@ -8,7 +8,7 @@
 // e2e/results/junit.xml with one test per case, tagged `@P<case id>`, for `plune run import`.
 // Exit 1 on any FAIL.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright-core";
@@ -22,6 +22,8 @@ const PORT = 2222;
 const CONFIG_DIR = join(tmpdir(), `pxterm-e2e-${process.pid}`);
 const KNOWN_HOSTS = join(CONFIG_DIR, "known_hosts");
 const FIXTURE = join(ROOT, "crates/pxterm-import/tests/fixtures/reference.mxtsessions");
+const MREMOTENG = join(ROOT, "app/e2e/fixtures/confCons.xml");
+const CSV = join(ROOT, "app/e2e/fixtures/sessions.csv");
 
 // xterm pads rows with no-break spaces; \s covers them.
 const PROMPT = /\$\s*$/m;
@@ -352,6 +354,46 @@ try {
     await openSsh({ password: "", agent: true });
     await waitFor(async () => /SSH agent: no SSH agent is running/.test(await activeText()), "the agent error", 25000);
     await closeAllTabs();
+  });
+
+  // Other importers (WBS 4.2.3): one path prompt, no master password or keychain question.
+  // The status line still shows the previous import: wait for the file to be rewritten too.
+  async function importPath(path, expected = /Imported \d+ session/) {
+    const before = dialogs.length;
+    const mtime = statSync(join(CONFIG_DIR, "sessions.json")).mtimeMs;
+    promptAnswers.push(path);
+    await page.click("#btn-import");
+    await waitFor(
+      async () =>
+        statSync(join(CONFIG_DIR, "sessions.json")).mtimeMs !== mtime &&
+        expected.test(await page.textContent("#status-message")),
+      `status ${expected}`,
+    );
+    if (dialogs.length - before !== 1) throw new Error(`expected only the path prompt, got ${dialogs.slice(before)}`);
+  }
+  const savedBrief = (name) => {
+    const s = savedSessions().find((x) => x.name === name);
+    return s && `${s.folder}|${s.kind}|${s.user ?? ""}@${s.host}:${s.port}`;
+  };
+
+  await scenario("import an mRemoteNG confCons.xml through the sidebar", async () => {
+    await importPath(MREMOTENG, /Imported 2 session\(s\), 0 already there/);
+    if (savedBrief("mR web-1") !== "mR Prod/mR Web|ssh|deploy@192.0.2.10:22") throw new Error(savedBrief("mR web-1"));
+    if (savedBrief("mR dc") !== "mR Prod|rdp|admin@192.0.2.20:3389") throw new Error(savedBrief("mR dc"));
+    const tree = await page.textContent("#session-tree");
+    for (const name of ["mR Prod", "mR Web", "mR web-1"]) if (!tree.includes(name)) throw new Error(`"${name}" missing from the tree`);
+    await importPath(MREMOTENG, /Imported 0 session\(s\), 2 already there/);
+  });
+
+  await scenario("import a CSV sessions file through the sidebar", async () => {
+    await importPath(CSV, /Imported 2 session\(s\), 0 already there/);
+    if (savedBrief("csv-db") !== "CSV Imports|ssh|postgres@192.0.2.30:22") throw new Error(savedBrief("csv-db"));
+    if (savedBrief("csv-cache") !== "CSV Imports|ssh|@192.0.2.31:6022") throw new Error(savedBrief("csv-cache"));
+  });
+
+  await scenario("import PuTTY sessions from the Windows registry", "the command answers without asking for a file", async () => {
+    // The runner may have no PuTTY: the count is not checked here, the registry read is (cargo test).
+    await importPath("putty");
   });
 
   acceptDialogs = false;

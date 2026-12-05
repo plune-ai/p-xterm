@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="10000" FullFileEncryption="false" Protected="" ConfVersion="2.8">
+  <Node Name="mR Prod" Type="Container" Expanded="true" Descr="" Id="c1">
+    <Node Name="mR Web" Type="Container" Expanded="true" Descr="" Id="c2">
+      <Node Name="mR web-1" Type="Connection" Descr="front" Id="n1" Username="deploy" Domain="" Password="" Hostname="192.0.2.10" Protocol="SSH2" PuttySession="Default Settings" Port="22" />
+    </Node>
+    <Node Name="mR dc" Type="Connection" Descr="" Id="n2" Username="admin" Domain="" Password="" Hostname="192.0.2.20" Protocol="RDP" Port="3389" />
+  </Node>
+</mrng:Connections>
