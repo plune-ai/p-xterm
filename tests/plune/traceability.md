@@ -26,3 +26,9 @@ title. Imported with `plune requirements links`. A requirement with no row has n
 | WBS-4.2.3.4 | import hosts from ~/.ssh/config with suggestions @import @sshconfig |
 | WBS-4.2.4.1 | rename a saved session in the tree @sessions @tree<br>delete a saved session and undo it @sessions @tree<br>drag a session into a folder @sessions @tree |
 | WBS-4.2.4.2 | search filters the session tree @sessions @tree @search<br>pin a session to the top of the tree @sessions @tree |
+| WBS-4.3.1.1 | transfers queue with progress and a clean cancel @sftp<br>a finished download lands whole on disk @sftp |
+| WBS-4.3.1.2 | transfers queue with progress and a clean cancel @sftp |
+| WBS-4.3.3.1 | the SFTP panel follows the terminal directory @sftp @follow |
+| WBS-4.3.3.2 | the SFTP panel follows the terminal directory @sftp @follow |
+| WBS-4.3.4.1 | file operations in the SFTP panel @sftp |
+| WBS-4.3.4.2 | files dropped from the OS upload into the listed directory @sftp |

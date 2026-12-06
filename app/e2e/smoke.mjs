@@ -8,7 +8,7 @@
 // e2e/results/junit.xml with one test per case, tagged `@P<case id>`, for `plune run import`.
 // Exit 1 on any FAIL.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright-core";
@@ -283,6 +283,93 @@ try {
     await type("echo still-$((5*5))\r");
     await waitFor(async () => (await activeText()).includes("still-25"), "the terminal still answers");
     if (/openssh\.com|End of file/.test(await activeText())) throw new Error("SFTP protocol bytes in the terminal");
+  });
+
+  await scenario("the SFTP panel follows the terminal directory", async () => {
+    await page.fill("#sftp-path", "/usr");
+    await page.click("#btn-sftp-list");
+    await waitFor(async () => (await page.textContent("#sftp-tbody")).includes("bin"), "listing of /usr");
+    await type("cd /etc; echo fw1-$((6*6))\r");
+    await waitFor(async () => (await activeText()).includes("fw1-36"), "the cd marker");
+    if ((await page.inputValue("#sftp-path")) !== "/usr") throw new Error("the panel moved while follow was off");
+    await page.click("#sftp-follow");
+    await waitFor(async () => (await page.inputValue("#sftp-path")) === "/etc", "the panel at /etc after follow on");
+    await waitFor(async () => (await page.textContent("#sftp-tbody")).includes("passwd"), "listing of /etc"); // the list settles before typing goes on
+    await type("cd /var; echo fw2-$((6*6))\r");
+    await waitFor(async () => (await activeText()).includes("fw2-36"), "the fw2 marker"); // the shell, not only the tracker
+    await waitFor(async () => (await page.inputValue("#sftp-path")) === "/var", "the panel at /var after cd");
+    await waitFor(async () => (await page.textContent("#sftp-tbody")).includes("log"), "listing of /var");
+    await page.click("#sftp-follow");
+    await type("cd /tmp; echo fw3-$((6*6))\r");
+    await waitFor(async () => (await activeText()).includes("fw3-36"), "the cd /tmp marker");
+    if ((await page.inputValue("#sftp-path")) !== "/var") throw new Error("the panel moved after follow off");
+  });
+
+  await scenario("file operations in the SFTP panel", async () => {
+    await page.fill("#sftp-path", "/home/tester");
+    await page.click("#btn-sftp-list");
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name=".ssh"]')) !== null, "the home listing");
+    promptAnswers.push("e2e-dir");
+    await page.click("#btn-sftp-mkdir");
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="e2e-dir"]')) !== null, "the new folder");
+    promptAnswers.push("e2e-renamed");
+    await page.click('#sftp-tbody tr[data-name="e2e-dir"]', { button: "right" });
+    await page.click(menuItem("Rename"));
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="e2e-renamed"]')) !== null, "the renamed folder");
+    promptAnswers.push("755");
+    await page.click('#sftp-tbody tr[data-name="e2e-renamed"]', { button: "right" });
+    await page.click(menuItem("Change permissions"));
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="e2e-renamed"]')) !== null, "still listed after chmod");
+    await page.click('#sftp-tbody tr[data-name="e2e-renamed"]', { button: "right" });
+    await page.click(menuItem("Delete")); // the confirm dialog is accepted by the dialog handler
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="e2e-renamed"]')) === null, "the folder deleted");
+  });
+
+  const DL_DIR = join(CONFIG_DIR, "dl");
+  mkdirSync(DL_DIR, { recursive: true });
+
+  await scenario("transfers queue with progress and a clean cancel", async () => {
+    await type("dd if=/dev/zero of=/home/tester/big.bin bs=1M count=512; echo dd-$((8*8))\r");
+    await waitFor(async () => (await activeText()).includes("dd-64"), "the test file created", 30000);
+    await page.fill("#sftp-path", "/home/tester");
+    await page.click("#btn-sftp-list");
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="big.bin"]')) !== null, "big.bin in the listing");
+    await page.click('#sftp-tbody tr[data-name="big.bin"]');
+    const dests = [0, 1, 2, 3].map((i) => join(DL_DIR, `big-${i}.bin`));
+    promptAnswers.push(...dests);
+    for (let i = 0; i < 4; i++) await page.click("#btn-sftp-download");
+    await waitFor(async () => (await page.$$("#sftp-transfers .transfer")).length === 4, "four transfers");
+    await waitFor(async () => (await page.$$('#sftp-transfers .transfer[data-state="running"]')).length === 3, "three running at once");
+    await waitFor(async () => (await page.$('#sftp-transfers .transfer[data-state="queued"]')) !== null, "one waiting in the queue");
+    await waitFor(async () => (await page.$('#sftp-transfers .transfer[data-state="running"] .bar')) !== null, "a progress bar");
+    // A queued transfer can be cancelled before it ever touches the disk.
+    await page.click('#sftp-transfers .transfer[data-state="queued"] .t-cancel');
+    await waitFor(async () => (await page.$$('#sftp-transfers .transfer[data-state="cancelled"]')).length === 1, "the queued one cancelled");
+    const runningCancel = '#sftp-transfers .transfer[data-state="running"] .t-cancel';
+    for (let tries = 0; tries < 10 && (await page.$(runningCancel)); tries++) {
+      // A cancelled row re-renders at once; re-query instead of holding handles.
+      await page.click(runningCancel).catch(() => {});
+    }
+    await waitFor(async () => (await page.$$('#sftp-transfers .transfer[data-state="cancelled"]')).length === 4, "all cancelled", 30000);
+    for (const d of dests) if (existsSync(d)) throw new Error(`partial file left behind: ${d}`);
+  });
+
+  await scenario("a finished download lands whole on disk", async () => {
+    await type("head -c 1048576 /dev/urandom > /home/tester/small.bin; echo sm-$((2*2))\r");
+    await waitFor(async () => (await activeText()).includes("sm-4"), "the small file created");
+    await page.fill("#sftp-path", "/home/tester");
+    await page.click("#btn-sftp-list");
+    await waitFor(async () => (await page.$('#sftp-tbody tr[data-name="small.bin"]')) !== null, "small.bin in the listing");
+    await page.click('#sftp-tbody tr[data-name="small.bin"]');
+    const dest = join(DL_DIR, "small.bin");
+    promptAnswers.push(dest);
+    await page.click("#btn-sftp-download");
+    await waitFor(async () => (await page.$('#sftp-transfers .transfer[data-state="done"]')) !== null, "the download done", 30000);
+    if (!existsSync(dest) || statSync(dest).size !== 1048576) throw new Error("the file is missing or truncated");
+    await page.click("#btn-transfers-clear");
+    await waitFor(async () => (await page.$$('#sftp-transfers .transfer[data-state="done"]')).length === 0, "finished transfers cleared");
+    await type("rm -f /home/tester/big.bin /home/tester/small.bin\r");
+    await waitFor(async () => PROMPT.test(await activeText()), "the prompt after cleanup");
   });
 
   await scenario("remote exit closes the session", async () => {

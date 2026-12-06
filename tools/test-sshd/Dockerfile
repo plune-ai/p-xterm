@@ -1,6 +1,6 @@
 # Disposable OpenSSH server for PXterm tests. Test-only credentials; never expose beyond localhost.
 FROM alpine:3.20
-RUN apk add --no-cache openssh-server openssh-sftp-server bash \
+RUN apk add --no-cache openssh-server openssh-sftp-server openssh-client bash \
  && ssh-keygen -A \
  && adduser -D -s /bin/bash tester \
  && echo 'tester:tester-pass' | chpasswd \

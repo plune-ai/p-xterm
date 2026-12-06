@@ -282,3 +282,41 @@ async fn agent_login() {
     s.close().await;
     let _ = std::fs::remove_file(&kh);
 }
+
+/// Concurrent terminal writes and sftp channel opens must not deadlock:
+/// the SFTP panel lists and transfers while the user keeps typing.
+#[tokio::test]
+async fn writes_and_sftp_channel_opens_do_not_deadlock() {
+    let Some((host, port)) = target() else { return };
+    let kh = known_hosts("race");
+    let fp = trust_host(&host, port, &kh).await;
+    let (s, mut rx) = connect(cfg(&host, port, Auth::Password(PASSWORD.into()), &kh, Some(fp)))
+        .await
+        .unwrap();
+    let reader = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    // Regression: russh blocks the whole session task when a channel's
+    // unread incoming queue (100 messages) fills; 200 iterations of echoed
+    // input plus channel churn go far beyond that, and the concurrent
+    // channel_open must still answer.
+    let work = async {
+        for i in 0..200u32 {
+            let line = format!("echo race-{i}\r");
+            let (w, c) = tokio::join!(
+                s.write(line.as_bytes()),
+                async {
+                    let ch = s.handle().channel_open_session().await.map_err(|e| format!("open at {i}: {e}"))?;
+                    ch.request_subsystem(true, "sftp").await.map_err(|e| format!("subsystem at {i}: {e}"))?;
+                    ch.close().await.map_err(|e| format!("close at {i}: {e}"))?;
+                    Ok::<_, String>(())
+                }
+            );
+            w.unwrap();
+            c.unwrap();
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), work)
+        .await
+        .expect("terminal writes concurrent with sftp channel opens deadlocked");
+    s.close().await;
+    reader.abort();
+}

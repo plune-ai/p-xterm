@@ -9,6 +9,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { b64ToBytes, ipc, parseConnectError, strToB64, type ConnectArgs, type ConnectError } from "./ipc";
 import { setStatus } from "./status.svelte";
 import { master } from "./master.svelte";
+import { cwd } from "./cwd.svelte";
 import { m } from "../paraglide/messages.js";
 
 export type TabState = "connecting" | "connected" | "reconnecting" | "disconnected" | "error";
@@ -134,6 +135,7 @@ class Tabs {
     const targets = this.broadcast ? this.list : [from];
     for (const t of targets) {
       if (t.connected && t.sessionId) {
+        cwd.noteInput(t.id, data); // follow-terminal tracking of the SFTP panel
         ipc.sshWrite(t.sessionId, b64).catch((err) => setStatus(`ssh_write failed: ${err}`));
       }
     }
@@ -141,6 +143,7 @@ class Tabs {
 
   async close(tab: Tab) {
     tab.closing = true; // a closed tab must not reconnect
+    cwd.forget(tab.id);
     if (tab.sessionId) {
       await ipc.sshDisconnect(tab.sessionId).catch((err) => setStatus(`ssh_disconnect failed: ${err}`));
     }

@@ -3,6 +3,7 @@ export { default as IconTerminal } from "@lucide/svelte/icons/terminal";
 export { default as IconSquareTerminal } from "@lucide/svelte/icons/square-terminal";
 export { default as IconFolder } from "@lucide/svelte/icons/folder";
 export { default as IconFolderOpen } from "@lucide/svelte/icons/folder-open";
+export { default as IconFolderPlus } from "@lucide/svelte/icons/folder-plus";
 export { default as IconMonitor } from "@lucide/svelte/icons/monitor";
 export { default as IconPlug } from "@lucide/svelte/icons/plug";
 export { default as IconUnplug } from "@lucide/svelte/icons/unplug";

@@ -11,7 +11,7 @@ use russh::client::{self, Handle};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
-use russh::{Channel, ChannelId};
+use russh::{Channel, ChannelId, ChannelWriteHalf};
 use tokio::sync::mpsc;
 
 pub use known_hosts::HostKeyStatus;
@@ -157,7 +157,7 @@ impl Handler {
 /// A live shell session.
 pub struct Session {
     handle: Handle<Handler>,
-    channel: Channel<client::Msg>,
+    writer: ChannelWriteHalf<client::Msg>,
 }
 
 impl Session {
@@ -166,16 +166,16 @@ impl Session {
     }
 
     pub async fn write(&self, data: &[u8]) -> Result<(), russh::Error> {
-        self.channel.data_bytes(data.to_vec()).await
+        self.writer.data_bytes(data.to_vec()).await
     }
 
     pub async fn resize(&self, cols: u32, rows: u32) -> Result<(), russh::Error> {
-        self.channel.window_change(cols, rows, 0, 0).await
+        self.writer.window_change(cols, rows, 0, 0).await
     }
 
     pub async fn close(&self) {
-        let _ = self.channel.eof().await;
-        let _ = self.channel.close().await;
+        let _ = self.writer.eof().await;
+        let _ = self.writer.close().await;
         let _ = self
             .handle
             .disconnect(russh::Disconnect::ByApplication, "", "en")
@@ -246,7 +246,15 @@ async fn connect_inner(cfg: ConnectConfig) -> Result<(Session, mpsc::UnboundedRe
         .request_pty(true, "xterm-256color", cfg.cols, cfg.rows, 0, 0, &[])
         .await?;
     channel.request_shell(true).await?;
-    Ok((Session { handle, channel }, rx))
+    // russh queues every incoming message of a channel into a bounded
+    // per-channel buffer (`channel_buffer_size`, 100 by default) and blocks
+    // the whole session task when it fills. Our data arrives through the
+    // Handler callbacks, so nothing would ever read that queue: after ~100
+    // echoed keystrokes or output lines the connection would freeze for
+    // good — terminal writes, SFTP channels, everything. Drain it.
+    let (mut drain, writer) = channel.split();
+    tokio::spawn(async move { while drain.wait().await.is_some() {} });
+    Ok((Session { handle, writer }, rx))
 }
 
 /// Try every key the SSH agent holds. Unix: `SSH_AUTH_SOCK`. Windows: the

@@ -35,13 +35,13 @@ The Plune project holds the same list: after a change here, import again
 | WBS-4.2.3.4 | Import hosts from ~/.ssh/config as suggestions | P0 | Functional | done | The config's aliases appear in the tree; patterns and git hosts are left out |
 | WBS-4.2.4.1 | Session tree: folders, drag and drop, rename, duplicate, delete with undo | P0 | Functional | done | Every change reaches the sessions file |
 | WBS-4.2.4.2 | Session search, Recent and Pinned | P0 | Non-functional | done | With 200+ sessions the filter answers in under 50 ms |
-| WBS-4.3.1.1 | SFTP transfer progress and cancel | P0 | Functional | active | A 100 MB file transfers with progress; cancel leaves a consistent state |
-| WBS-4.3.1.2 | SFTP transfer queue | P0 | Functional | active | At most 3 transfers run at once; the queue is shown at the bottom |
+| WBS-4.3.1.1 | SFTP transfer progress and cancel | P0 | Functional | done | A 100 MB file transfers with progress; cancel leaves a consistent state |
+| WBS-4.3.1.2 | SFTP transfer queue | P0 | Functional | done | At most 3 transfers run at once; the queue is shown at the bottom |
 | WBS-4.3.2.1 | Fall back to SCP when the host has no SFTP subsystem | P0 | Functional | active | A channel failure on the subsystem switches the panel to SCP |
 | WBS-4.3.2.2 | Minimal SCP client | P0 | Functional | active | A host without sftp-server: the panel lists, downloads and uploads |
-| WBS-4.3.3.1 | Track the terminal's current directory | P0 | Functional | active | The method does not disturb the shell |
-| WBS-4.3.3.2 | The SFTP panel follows the terminal | P0 | Functional | active | `cd /var/log` in the terminal switches the panel within 2 s |
-| WBS-4.3.4.1 | SFTP rename, delete, mkdir, chmod | P0 | Functional | active | Each works through the SFTP protocol with a confirmation where it destroys data |
+| WBS-4.3.3.1 | Track the terminal's current directory | P0 | Functional | done | The method does not disturb the shell |
+| WBS-4.3.3.2 | The SFTP panel follows the terminal | P0 | Functional | done | `cd /var/log` in the terminal switches the panel within 2 s |
+| WBS-4.3.4.1 | SFTP rename, delete, mkdir, chmod | P0 | Functional | done | Each works through the SFTP protocol with a confirmation where it destroys data |
 | WBS-4.3.4.2 | Drag and drop between the OS and the SFTP panel | P0 | Functional | active | From the OS to the panel uploads; from the panel to the desktop downloads |
 | WBS-4.4.1.1 | Search the terminal buffer | P0 | Functional | active | Ctrl+F finds text in a 10 000-line scrollback |
 | WBS-4.4.1.2 | Multi-line paste asks first | P0 | Non-functional | active | A multi-line paste shows a confirmation; bracketed paste can be turned off; protects from pastejacking |
