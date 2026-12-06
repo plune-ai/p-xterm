@@ -44,6 +44,7 @@ jobs:
       - run: cargo test -p pxterm-ssh --test live_sshd
         env:
           PXTERM_TEST_SSHD: 127.0.0.1:2222
+          PXTERM_TEST_SSHD_DOCKER: pxterm-test-sshd
           PXTERM_TEST_AGENT: "1"
 
   app:
