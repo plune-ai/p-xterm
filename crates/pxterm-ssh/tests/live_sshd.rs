@@ -320,3 +320,36 @@ async fn writes_and_sftp_channel_opens_do_not_deadlock() {
     s.close().await;
     reader.abort();
 }
+
+/// With a modern server (OpenSSH 9.9+) the session key must be agreed over a
+/// post-quantum hybrid exchange (ML-KEM, NIST FIPS 203) — protection against
+/// "store now, decrypt later". russh has no API for the negotiated kex, so we
+/// assert on the sshd debug log: `PXTERM_TEST_SSHD_DOCKER=<container>` names
+/// the disposable server whose stderr carries `kex: algorithm: ...`.
+#[tokio::test]
+async fn negotiates_post_quantum_key_exchange() {
+    let Some((host, port)) = target() else { return };
+    let Ok(container) = std::env::var("PXTERM_TEST_SSHD_DOCKER") else {
+        return;
+    };
+    let kh = known_hosts("pq");
+    let fp = trust_host(&host, port, &kh).await;
+    let (s, mut rx) = connect(cfg(&host, port, Auth::Password(PASSWORD.into()), &kh, Some(fp)))
+        .await
+        .unwrap();
+    s.write(b"echo pq-ok\n").await.unwrap();
+    read_until(&mut rx, "pq-ok").await;
+    s.close().await;
+    let _ = std::fs::remove_file(&kh);
+    let logs = std::process::Command::new("docker")
+        .args(["logs", "--since", "1m", &container])
+        .output()
+        .expect("docker logs failed");
+    let text = String::from_utf8_lossy(&logs.stderr).into_owned()
+        + &String::from_utf8_lossy(&logs.stdout);
+    assert!(
+        text.contains("kex: algorithm: mlkem768x25519-sha256")
+            || text.contains("kex: algorithm: sntrup761x25519-sha512"),
+        "expected a post-quantum hybrid kex in the sshd log, got none:\n{text}"
+    );
+}
