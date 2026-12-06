@@ -15,6 +15,8 @@ pub struct AppState {
     pub store: Mutex<Result<pxterm_store::Store, String>>,
     /// The master password key while PXterm is unlocked (never on disk).
     pub master: Mutex<Option<pxterm_secrets::MasterKey>>,
+    /// Cancel flag of every running SFTP transfer, by transfer id.
+    pub transfers: Arc<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
 }
 
 /// Where PXterm keeps sessions.json and known_hosts. `PXTERM_CONFIG_DIR`
@@ -36,6 +38,7 @@ fn main() {
                 sessions: Arc::new(Mutex::new(HashMap::new())),
                 store: Mutex::new(store),
                 master: Mutex::new(None),
+                transfers: Arc::new(Mutex::new(HashMap::new())),
             });
             master::watch_os_lock(app.handle());
             Ok(())
@@ -47,8 +50,14 @@ fn main() {
             ssh::ssh_disconnect,
             ssh::secret_forget,
             sftp::sftp_list,
+            sftp::sftp_home,
+            sftp::sftp_mkdir,
+            sftp::sftp_rename,
+            sftp::sftp_remove,
+            sftp::sftp_chmod,
             sftp::sftp_download,
             sftp::sftp_upload,
+            sftp::sftp_transfer_cancel,
             import::sessions_list,
             import::sessions_import,
             import::sessions_import_putty,

@@ -108,8 +108,22 @@ export const ipc = {
   sessionDelete: (id: string) => invoke<Session | null>("session_delete", { id }),
   sessionRestore: (session: Session) => invoke<void>("session_restore", { session }),
   sftpList: (session_id: string, path: string) => invoke<SftpEntry[]>("sftp_list", { session_id, path }),
-  sftpDownload: (session_id: string, remote: string, local: string) =>
-    invoke<void>("sftp_download", { session_id, remote, local }),
-  sftpUpload: (session_id: string, local: string, remote: string) =>
-    invoke<void>("sftp_upload", { session_id, local, remote }),
+  sftpHome: (session_id: string) => invoke<string>("sftp_home", { session_id }),
+  sftpMkdir: (session_id: string, path: string) => invoke<void>("sftp_mkdir", { session_id, path }),
+  sftpRename: (session_id: string, from: string, to: string) => invoke<void>("sftp_rename", { session_id, from, to }),
+  sftpRemove: (session_id: string, path: string, is_dir: boolean) =>
+    invoke<void>("sftp_remove", { session_id, path, is_dir }),
+  sftpChmod: (session_id: string, path: string, mode: number) => invoke<void>("sftp_chmod", { session_id, path, mode }),
+  sftpDownload: (session_id: string, transfer_id: string, remote: string, local: string) =>
+    invoke<void>("sftp_download", { session_id, transfer_id, remote, local }),
+  sftpUpload: (session_id: string, transfer_id: string, local: string, remote: string) =>
+    invoke<void>("sftp_upload", { session_id, transfer_id, local, remote }),
+  sftpTransferCancel: (transfer_id: string) => invoke<void>("sftp_transfer_cancel", { transfer_id }),
 };
+
+export interface SftpProgress {
+  state: "running" | "done" | "cancelled" | "error";
+  done: number;
+  total: number;
+  rate: number;
+}
